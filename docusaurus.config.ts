@@ -33,6 +33,12 @@ const config: Config = {
       puzzle: process.env.PUZZLE_URL,
       telemetry: process.env.TELEMETRY_URL,
     },
+    // The AzimuthAI chat widget stays off unless the build sets AZIMUTH_ENABLED=true
+    // (only the GitHub Pages deploy may; PR previews and the Dockerfile never do).
+    azimuth: {
+      enabled: process.env.AZIMUTH_ENABLED === 'true',
+      endpoint: process.env.AZIMUTH_ENDPOINT ?? '',
+    },
   },
   presets: [
     [
