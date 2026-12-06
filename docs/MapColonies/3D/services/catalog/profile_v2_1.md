@@ -1,13 +1,13 @@
 ---
 id: 3d-profile-v2-1
 slug: catalog-profile-v2-1
-description: v2.1 Profile
-title: Profile v2.1
+description: v2 Profile
+title: Profile v2
 tags:
   - 3D
   - catalog
   - wfs
-  - v2.1
+  - v2
 ---
 
 # 3D Catalog Profile Information

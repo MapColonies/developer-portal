@@ -1,12 +1,12 @@
 ---
 id: 3d-profile-v2
 slug: catalog-profile-v2
-description: v2 Profile
-title: Profile v2
+description: v1 Profile
+title: Profile v1
 tags:
   - 3D
   - catalog
-  - v2
+  - v1
 ---
 
 # 3D Catalog Profile Information
@@ -16,7 +16,7 @@ tags:
 3. The **3D** sub-system Catalog profile fields with information of each of them:
 
 :::warning
-New version [v2.1](/docs/MapColonies/3D/services/catalog/catalog-profile-v2-1) is coming!
+New version [v2](/docs/MapColonies/3D/services/catalog/catalog-profile-v2-1) is coming!
 :::
 
 #### Changes from previous profile:
