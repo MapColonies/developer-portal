@@ -15,6 +15,10 @@ tags:
 2. **main_namespace** = `http://schema.mapcolonies.com/3d`
 3. The **3D** sub-system Catalog profile fields with information of each of them:
 
+:::warning
+New version [v2.1](/docs/MapColonies/3D/services/catalog/catalog-profile-v2-1) is coming!
+:::
+
 #### Changes from previous profile:
 Removed unnecessary properties and added two properties: source and status of the product.
 
