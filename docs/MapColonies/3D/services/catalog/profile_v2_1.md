@@ -27,7 +27,7 @@ tags:
 | ----------- | ----------- | ----------- |
 | mc:id | text | unique internal catalog item id (uuid) <br/> AUTO_GENERATED |
 | mc:productId | text | unique external product id, from the ShapeMetadata `prodID` attribute <br/> with `mc:productVersion` it links the record to its parts <br/> pattern: starts with a letter, then letters, numbers and underscores (max 37 characters) |
-| mc:productName | text | the product name <br/> inserted by the client <br/> maxLength: 50 |
+| mc:productName | text | the product name <br/> inserted by the client <br/> maxLength: 120 |
 | mc:productVersion | int | the product version <br/> AUTO_GENERATED: ***1*** on a new ingestion |
 | mc:productType | enum  | **Valid Values**: <br/> 3DPhotoRealistic / 3DPhotoRealisticBest / 3DSemantic / 3DSemanticMesh / QuantizedMeshDTMBest / QuantizedMeshDSMBest / 3DPointCloud <br/> default: 3DPhotoRealistic |
 | mc:productSubType | text | additional classification of the product that provides a more specific description within the selected productType <br/> optional |
@@ -49,7 +49,7 @@ tags:
 | mc:srsId | text | reference System ID (EPSG code) <br/> inserted by the client <br /> ex: 4326 |
 | mc:srsName | text | name of reference system <br/> inserted by the client |
 | mc:region | text | sector / countries <br/> the client regions together with the `countries` of all the parts <br/> comma separated list |
-| mc:classification | text | product classification / confidentiality <br /> inserted by the client, one of the classification lookup-table values |
+| mc:classification | text | product classification / confidentiality <br /> inserted by the client, a number between **0 and 100** that is one of the classification lookup-table values |
 | mc:producerName | text | manufacturer / organization that produced / supplied the product <br/> inserted by the client |
 | mc:productionSystem | text | the production system <br/> from the ShapeMetadata `prodSys` attribute |
 | mc:productionSystemVersion | text | the version of the production system <br/> from the ShapeMetadata `prodVer` attribute <br/> maxLength: 20 |
