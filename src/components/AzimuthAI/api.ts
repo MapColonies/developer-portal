@@ -1,5 +1,6 @@
+import { createParser } from 'eventsource-parser';
 import { errorFromHttp, INTERRUPTED_ERROR, NETWORK_ERROR, type ChatErrorInfo } from './errors';
-import { createSseParser, parseChatEvent, type SseMessage } from './sse';
+import { parseChatEvent } from './sse';
 import type { ChatEvent, ChatRequest } from './types';
 
 /** A failed chat request, carrying the friendly message to show. Aborts are NOT wrapped: they surface as the AbortError. */
@@ -64,23 +65,21 @@ export async function streamChat(options: StreamChatOptions, onEvent: (event: Ch
     throw new ChatRequestError(errorFromHttp(response.status, await readErrorCode(response)));
   }
 
-  const parser = createSseParser();
   let terminal = false;
-  const dispatchMessages = (messages: SseMessage[]): void => {
-    for (const message of messages) {
+  const parser = createParser({
+    onEvent(message) {
       const event = parseChatEvent(message);
       if (event === null || terminal) {
-        continue;
+        return;
       }
       terminal = event.type === 'done' || event.type === 'error';
       onEvent(event);
-    }
-  };
-  const dispatch = (chunk: string): void => dispatchMessages(parser.push(chunk));
+    },
+  });
 
   try {
     if (response.body === null) {
-      dispatch(await response.text());
+      parser.feed(await response.text());
     } else {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -89,16 +88,16 @@ export async function streamChat(options: StreamChatOptions, onEvent: (event: Ch
         if (done) {
           break;
         }
-        dispatch(decoder.decode(value, { stream: true }));
+        parser.feed(decoder.decode(value, { stream: true }));
         if (terminal) {
           // the answer is complete: do not wait for a server or proxy that keeps the connection open
           await reader.cancel().catch(() => undefined);
           break;
         }
       }
-      dispatch(decoder.decode());
+      parser.feed(decoder.decode());
     }
-    dispatchMessages(parser.end());
+    parser.reset({ consume: true });
   } catch (error) {
     if (signal?.aborted) {
       throw error;
