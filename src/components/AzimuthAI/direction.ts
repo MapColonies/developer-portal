@@ -10,7 +10,7 @@ const LETTER = /^\p{L}$/u;
 const RLM = '‏';
 const LRM = '‎';
 
-/** a word: a run of letters, marks, digits and underscores that holds at least one letter */
+/** a run of letters, marks, digits and underscores; runs without a letter are not counted as words */
 const WORD = /[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*/gu;
 
 /**
