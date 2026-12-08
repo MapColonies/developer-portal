@@ -18,7 +18,7 @@ tags:
 
 #### Changes from previous profile:
 - Renamed: `mc:SRS` → `mc:srsId`, `mc:SRSName` → `mc:srsName`, `mc:maxHorizontalAccuracyCE90` → `mc:maxAbsoluteAccuracyCEP90`, `mc:accuracyLE90` → `mc:maxAbsoluteAccuracyLEP90`.
-- Added: `mc:minResolutionMeter`, `mc:maxResolutionMeter`, `mc:maxAbsoluteAccuracySEP90`, `mc:maxRelativeAccuracyCEP90`, `mc:maxRelativeAccuracyLEP90`, `mc:maxRelativeAccuracySEP90`, `mc:description`, `mc:keywords`, `mc:productionDate`.
+- Added: `mc:minResolutionMeter`, `mc:maxResolutionMeter`, `mc:maxAbsoluteAccuracySEP90`, `mc:maxRelativeAccuracyCEP90`, `mc:maxRelativeAccuracyLEP90`, `mc:maxRelativeAccuracySEP90`, `mc:description`, `mc:keywords`, `mc:productionDate`, `mc:tilesVersion`.
 - Removed: `mc:productBBox`, `mc:productSource`, `mc:creationDateUTC`, `mc:updateDateUTC`.
 - `mc:productStatus` adds `BEING_DELETED`.
 - Every model has its parts in a WFS layer, see [3D Parts (WFS)](#3d-parts-wfs).
@@ -46,6 +46,7 @@ tags:
 | mc:maxRelativeAccuracySEP90 | double | SEP90 maximum relative spherical accuracy in meters <br/> the maximum `relSep90` of the parts <br/> double unsigned valid: **0 to 999** <br/> optional |
 | mc:sensors | text | list of sensors used as a source for the product <br/> the distinct `sensors` of all the parts <br/> comma separated list |
 | mc:footprint | geojson | geographical delineation of the product / model trace <br/> the outer polygon of `Product.shp` <br/> longitude: **-180 to 180**, latitude: **-90 to 90** |
+| mc:tilesVersion | text | the 3D Tiles version of the model <br/> the `asset.version` of its `tileset.json` <br/> valid: a version of **1.0** or above, ex: 1.0, 1.1 |
 | mc:srsId | text | reference System ID (EPSG code) <br/> inserted by the client <br /> ex: 4326 |
 | mc:srsName | text | name of reference system <br/> inserted by the client |
 | mc:region | text | sector / countries <br/> the client regions together with the `countries` of all the parts <br/> comma separated list |
