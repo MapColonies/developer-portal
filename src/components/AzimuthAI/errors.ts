@@ -47,10 +47,7 @@ export function formatWait(seconds: number | undefined): string | undefined {
   return hours <= 36 ? `about ${hours} ${hours === 1 ? 'hour' : 'hours'}` : undefined;
 }
 
-/**
- * Friendly message for a failure before the stream started: the HTTP status, the JSON error `code` if there was one
- * and the `Retry-After` wait in seconds if the response carried one.
- */
+/** Friendly message for a failure before the stream started. */
 export function errorFromHttp(status: number, code?: string, retryAfterSeconds?: number): ChatErrorInfo {
   if (status === 429) {
     const wait = formatWait(retryAfterSeconds);
