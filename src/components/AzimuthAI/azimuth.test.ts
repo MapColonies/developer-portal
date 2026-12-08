@@ -411,6 +411,24 @@ describe('detectMessageDirection', () => {
   it('leaves the citation markers and URLs out of the prose', () => {
     assert.equal(proseOf('see [1] and https://a.test/b, [2]').replace(/\s+/g, ' ').trim(), 'see and');
   });
+
+  // the engine's format: a bold label line, then the request as a fenced block
+  const label = '**Suggested request (not checked: built from a documented example)**';
+  const request = '```text\nhttps://example.test/wmts?SERVICE=WMTS&REQUEST=GetTile\n```';
+
+  it('does not count the Suggested request label as prose', () => {
+    assert.equal(detectMessageDirection(`WMTS לא מחזיר תמונות\n\n${label}\n\n${request}`), 'rtl');
+    assert.equal(
+      detectMessageDirection(`WMTS לא מחזיר תמונות\n\n**Suggested request (checked against the WMTS OpenAPI spec)**\n\n${request}`),
+      'rtl',
+    );
+    assert.equal(detectMessageDirection(`WMTS returns no tiles\n\n${label}\n\n${request}`), 'ltr');
+  });
+
+  it('does not flip a streaming answer when the Suggested request label arrives', () => {
+    assert.equal(detectMessageDirection(`WMTS לא מחזיר תמונות\n\n${label}`), 'rtl');
+    assert.equal(detectMessageDirection(`WMTS לא מחזיר תמונות\n\n${label}\n\n\`\`\`text\nhttps://exa`), 'rtl');
+  });
 });
 
 describe('Suggested request label', () => {

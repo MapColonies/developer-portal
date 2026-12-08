@@ -1,3 +1,5 @@
+import { isSuggestedRequestLabel } from './suggested';
+
 export type TextDirection = 'ltr' | 'rtl';
 
 /** a letter of a right-to-left script (Hebrew, Arabic, Syriac, Thaana, N'Ko, ...) */
@@ -53,8 +55,9 @@ export function detectDirection(text: string): TextDirection {
 
 /**
  * Removes what is not prose from Markdown, so that it cannot decide the direction: fenced code (an unclosed fence,
- * as in a half-streamed answer, runs to the end), inline code, link destinations, bare URLs and `[n]` citation
- * markers. A Hebrew answer that opens with a code block or a link still reads as Hebrew.
+ * as in a half-streamed answer, runs to the end), inline code, link destinations, bare URLs, `[n]` citation markers
+ * and the English label line of a Suggested request. A Hebrew answer that opens with a code block or a link still
+ * reads as Hebrew.
  */
 export function proseOf(markdown: string): string {
   const lines: string[] = [];
@@ -66,7 +69,10 @@ export function proseOf(markdown: string): string {
         fence = match[1];
         continue;
       }
-      lines.push(line);
+      // the engine writes the label in bold
+      if (!isSuggestedRequestLabel(line.replace(/\*\*/g, ''))) {
+        lines.push(line);
+      }
     } else if (match && match[1][0] === fence[0] && match[1].length >= fence.length) {
       fence = null;
     }
