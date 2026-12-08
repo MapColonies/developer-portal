@@ -35,10 +35,10 @@ Tiles are served **only** in the [`WorldCRS84Quad`](/docs/ogc/protocols/ogc-api-
 Every layer (collection) has its own tileset metadata, which acts as the layer's capabilities: the zoom levels, the rows and columns that have data, the MVT layers inside each tile and the URL template of the tiles. Read it once per layer, then request tiles.
 
 ```mermaid
-flowchart TD
+flowchart LR
 A{Get Auth Token} -->|token| B[STEP 1<br/>List layers]
     subgraph OGC API - Tiles
-      direction TB
+      direction LR
         B -->|collectionId| D[STEP 2<br/>List the layer's tilesets]
         D -->|WorldCRS84Quad tileset| E[STEP 3<br/>Get the layer's capabilities]
         E -->|limits, MVT layers, URL template| F{Compute tile}
