@@ -1,7 +1,6 @@
 /**
- * The engine appends a Suggested request after its answer: a label line, "Suggested request (checked against the
- * <spec title> OpenAPI spec)" or "Suggested request (not checked: built from a documented example)", then the
- * request as a fenced code block. The widget needs no special event for it; it recognises the label line.
+ * Must match the label line the engine writes above a Suggested request's fenced block: "Suggested request (checked
+ * against the <spec title> OpenAPI spec)" or "Suggested request (not checked: built from a documented example)".
  */
 const SUGGESTED_REQUEST_LABEL = /^Suggested request \([^\n]*\):?$/;
 

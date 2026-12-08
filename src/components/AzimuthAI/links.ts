@@ -18,16 +18,13 @@ const STATIC_FILE = /\.(?:ya?ml|json|pdf|zip|gz|tgz|txt|csv|xml|png|jpe?g|gif|sv
 /** A still-encoded dot ("%2e"), which a later decoding pass would turn into a "." or ".." path segment. */
 const ENCODED_DOT = /%2e/i;
 
-/** True when some path segment is "." or "..", which would climb out of the baseUrl once a router resolves it. */
 function hasDotSegment(path: string): boolean {
   return path.split('/').some((segment) => segment === '.' || segment === '..');
 }
 
 /**
- * True when the path, however many times it is percent-decoded, stays an ordinary path: no control or backslash
- * characters, no leading "//", and no "." or ".." segments. The URL parser already resolves literal and single-encoded
- * dot segments, but a double-encoded one ("/%252e%252e/x") only turns into "/%2e%2e/x" and then "/../x" after the
- * decoding that history applies, so a "%2e" left in the path is rejected too.
+ * True when the path, however many times it is percent-decoded, stays an ordinary path. A double-encoded dot
+ * segment ("/%252e%252e/x") survives the URL parser and turns into "/../x" only once history decodes it.
  */
 function isSafeAfterDecoding(path: string): boolean {
   let current = path;
