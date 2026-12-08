@@ -1,4 +1,4 @@
-// Run with `npm test`. Covers the widget's pure logic: SSE parser, link allow-list, citation markers, error mapping and
+// Run with `npm test`. Covers the widget's pure logic: chat event parsing, link allow-list, citation markers, error mapping and
 // the fetch/stream plumbing (with a fake fetch). The React components are checked in a browser.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -7,64 +7,13 @@ import { linkCitationMarkers } from './citations';
 import { errorFromHttp, errorFromStreamEvent, outcomeNote } from './errors';
 import { buildAllowedOrigins, isSiteRelative, resolveLink, type LinkContext } from './links';
 import { createLocation, createPath } from 'history';
-import { createSseParser, parseChatEvent } from './sse';
+import { parseChatEvent } from './sse';
 import type { ChatEvent, Source } from './types';
 
 const sse = (event: string, data: unknown): string => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
 const SOURCE: Source = { id: 1, title: 'Elevation', section: 'Usage > Query', url: 'https://mapcolonies.github.io/developer-portal/docs/dem#usage', kind: 'page' };
 const SOURCE_2: Source = { id: 2, title: 'API', url: 'https://mapcolonies.github.io/developer-portal/docs/api', kind: 'openapi' };
-
-describe('createSseParser', () => {
-  it('dispatches an event whose final blank line is a lone CR once the stream ends', () => {
-    const parser = createSseParser();
-    assert.deepEqual(parser.push('event: done\ndata: {}\r\r'), []);
-    assert.deepEqual(parser.end(), [{ event: 'done', data: '{}' }]);
-    assert.deepEqual(parser.end(), []);
-  });
-
-  it('parses events and ignores comment pings', () => {
-    const parser = createSseParser();
-    const out = parser.push(': ping\n\nevent: text\ndata: {"delta":"hi"}\n\n');
-    assert.deepEqual(out, [{ event: 'text', data: '{"delta":"hi"}' }]);
-  });
-
-  it('reassembles events split at every possible byte boundary', () => {
-    const stream = sse('sources', { a: 1 }) + ': ping\n\n' + sse('text', { delta: 'x' }) + sse('done', { b: 2 });
-    for (let cut = 0; cut <= stream.length; cut += 1) {
-      const parser = createSseParser();
-      const out = [...parser.push(stream.slice(0, cut)), ...parser.push(stream.slice(cut))];
-      assert.deepEqual(
-        out.map((m) => m.event),
-        ['sources', 'text', 'done'],
-        `cut at ${cut}`
-      );
-    }
-  });
-
-  it('accepts CRLF and CR line ends, even a CRLF split across chunks', () => {
-    const parser = createSseParser();
-    assert.deepEqual(parser.push('event: text\r\ndata: 1\r\n\r'), []);
-    // a bare trailing CR is held back until the next byte shows whether it is half of a CRLF
-    assert.deepEqual(parser.push('\nevent: text\rdata: 2\r\r'), [{ event: 'text', data: '1' }]);
-    assert.deepEqual(parser.push('x'), [{ event: 'text', data: '2' }]);
-  });
-
-  it('joins multi-line data, defaults the event name and strips one leading space only', () => {
-    const parser = createSseParser();
-    assert.deepEqual(parser.push('data: a\ndata:  b\n\n'), [{ event: 'message', data: 'a\n b' }]);
-  });
-
-  it('drops an incomplete trailing event and skips events without data', () => {
-    const parser = createSseParser();
-    assert.deepEqual(parser.push('event: text\n\nevent: text\ndata: {"delta"'), []);
-  });
-
-  it('ignores a leading BOM', () => {
-    const parser = createSseParser();
-    assert.deepEqual(parser.push('﻿event: text\ndata: {}\n\n'), [{ event: 'text', data: '{}' }]);
-  });
-});
 
 describe('parseChatEvent', () => {
   it('maps the four contract events', () => {
@@ -400,6 +349,15 @@ describe('streamChat', () => {
       events.map((e) => e.type),
       ['text', 'error']
     );
+  });
+
+  it('joins a multi-line data event and skips keep-alive comments', async () => {
+    const done = sse('done', { conversationId: 'c1', messageId: 'm1', citations: [], outcome: 'answered' });
+    const events = await collect(sseFetch([': ping\n\n', 'event: text\ndata: {"delta":\ndata: "line one\\nline two"}\n\n', ': ping\n\n', done]));
+    assert.deepEqual(events, [
+      { type: 'text', delta: 'line one\nline two' },
+      { type: 'done', conversationId: 'c1', messageId: 'm1', citations: [], outcome: 'answered' },
+    ]);
   });
 
   it('delivers a terminal event whose closing blank line is a lone CR at the end of the stream', async () => {
