@@ -20,7 +20,7 @@ tags:
 
 The OGC API - Tiles standard defines building blocks for Web APIs that serve geospatial data split into tiles. It replaces the [WMTS](/docs/ogc/protocols/ogc-wmts) operation-based interface (`GetCapabilities`, `GetTile`) with plain REST resources that return JSON metadata and tiles over HTTP `GET`.
 
-The standard supports any kind of tiled data (map images, coverages and vector features). **MapColonies uses it to serve vector tiles**, encoded as [Mapbox Vector Tiles (MVT)](https://github.com/mapbox/vector-tile-spec).
+The standard supports any kind of tiled data (map images, coverages and vector features).
 
 :::info
 For the MapColonies vector tiles service and a step-by-step integration guide, see [Vector Tiles](/docs/MapColonies/vector/Services/vector-tiles).
