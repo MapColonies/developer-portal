@@ -15,7 +15,6 @@ const UNSAFE_DECODED = /[\u0000-\u001f\u007f-\u009f\\]/;
 /** Static files served next to the pages (OpenAPI specs, the Corpus, images): not routes, so never client-side links. */
 const STATIC_FILE = /\.(?:ya?ml|json|pdf|zip|gz|tgz|txt|csv|xml|png|jpe?g|gif|svg|webp|ico|map|js|css|woff2?)$/i;
 
-/** True when the path, however many times it is percent-decoded, stays an ordinary path. */
 function isSafeAfterDecoding(path: string): boolean {
   let current = path;
   for (let i = 0; i < 4; i += 1) {
@@ -53,33 +52,24 @@ export function buildAllowedOrigins(siteUrl: string, locationOrigin?: string): s
       if (origin !== 'null' && !origins.includes(origin)) {
         origins.push(origin);
       }
-    } catch {
-      // an unparsable origin simply allows nothing
-    }
+    } catch {}
   }
   return origins;
 }
 
 export interface LinkContext {
   allowedOrigins: string[];
-  /** window.location.origin; where site-relative links resolve to */
   locationOrigin: string;
   /** the site's baseUrl, e.g. "/developer-portal/" (or "/") */
   baseUrl: string;
 }
 
 export interface ResolvedLink {
-  /** safe to put in an `href` */
   href: string;
-  /**
-   * Set when the target is a page of the running site (not a static file such as an OpenAPI spec): the path without the baseUrl (plus search and hash), for
-   * Docusaurus <Link to>, which adds the baseUrl back and keeps client-side routing. It always starts with exactly
-   * one "/", so <Link> can never mistake it for a protocol-relative URL.
-   */
+  /** The path relative to the baseUrl, set only for pages, not static files. */
   internalPath?: string;
 }
 
-/** Returns the link to render, or null when the URL is not allowed and must be shown as plain text. */
 export function resolveLink(href: string | undefined, context: LinkContext): ResolvedLink | null {
   if (!href || UNSAFE_CHARS.test(href)) {
     return null;
