@@ -1,9 +1,10 @@
-// Run with `npm test`. Covers the widget's pure logic: chat event parsing, link allow-list, citation markers, error mapping and
-// the fetch/stream plumbing (with a fake fetch). The React components are checked in a browser.
+// Run with `npm test`. Covers the widget's pure logic: chat event parsing, link allow-list, citation markers, error mapping,
+// conversation state, and the fetch/stream plumbing (with a fake fetch). The React components are checked in a browser.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { chatUrl, ChatRequestError, streamChat } from './api';
 import { linkCitationMarkers } from './citations';
+import { ask, conversationReducer, NEW_CONVERSATION, type AssistantMessage, type Conversation, type ConversationAction } from './conversation';
 import { errorFromHttp, errorFromStreamEvent, outcomeNote } from './errors';
 import { buildAllowedOrigins, isSiteRelative, resolveLink, type LinkContext } from './links';
 import { createLocation, createPath } from 'history';
@@ -247,25 +248,25 @@ describe('error messages', () => {
   });
 });
 
+const encoder = new TextEncoder();
+
+/** a fetch answering with an SSE body delivered in the given chunks */
+const sseFetch =
+  (chunks: string[], init: ResponseInit = { status: 200 }): typeof fetch =>
+  async () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) {
+            controller.enqueue(encoder.encode(chunk));
+          }
+          controller.close();
+        },
+      }),
+      { ...init, headers: { 'Content-Type': 'text/event-stream' } }
+    );
+
 describe('streamChat', () => {
-  const encoder = new TextEncoder();
-
-  /** a fetch answering with an SSE body delivered in the given chunks */
-  const sseFetch =
-    (chunks: string[], init: ResponseInit = { status: 200 }): typeof fetch =>
-    async () =>
-      new Response(
-        new ReadableStream({
-          start(controller) {
-            for (const chunk of chunks) {
-              controller.enqueue(encoder.encode(chunk));
-            }
-            controller.close();
-          },
-        }),
-        { ...init, headers: { 'Content-Type': 'text/event-stream' } }
-      );
-
   const collect = async (fetchImpl: typeof fetch, extra: Partial<Parameters<typeof streamChat>[0]> = {}): Promise<ChatEvent[]> => {
     const events: ChatEvent[] = [];
     await streamChat({ endpoint: 'http://engine.test/', message: 'hi', fetchImpl, ...extra }, (e) => events.push(e));
@@ -410,5 +411,123 @@ describe('streamChat', () => {
     });
     await assert.rejects(run, (e: unknown) => !(e instanceof ChatRequestError) && (e as Error).name === 'AbortError');
     assert.equal(events.length, 1);
+  });
+});
+
+describe('conversation', () => {
+  const ENDPOINT = 'http://engine.test';
+  const asked = (n: number): ConversationAction => ({ type: 'asked', userId: `u${n}`, assistantId: `a${n}`, text: `question ${n}` });
+  const assistant = (state: Conversation, id: string): AssistantMessage | undefined =>
+    state.messages.find((m): m is AssistantMessage => m.id === id && m.role === 'assistant');
+
+  /** a fetch that records each request body, answering with the given responses in turn */
+  const recordingFetch = (responses: (typeof fetch)[]): { fetchImpl: typeof fetch; bodies: unknown[] } => {
+    const bodies: unknown[] = [];
+    const fetchImpl: typeof fetch = async (url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      const next = responses.shift();
+      assert.ok(next, 'unexpected request');
+      return next(url, init);
+    };
+    return { fetchImpl, bodies };
+  };
+
+  /** a stream that delivers `chunk` and then stays open until the request is aborted */
+  const openStreamFetch =
+    (chunk: string): typeof fetch =>
+    async (_url, init) =>
+      new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(encoder.encode(chunk));
+            init?.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')));
+          },
+        }),
+        { status: 200 }
+      );
+
+  it('takes the conversation id from the sources and done events', () => {
+    let state = conversationReducer(NEW_CONVERSATION, asked(1));
+    state = conversationReducer(state, { type: 'event', assistantId: 'a1', event: { type: 'sources', conversationId: 'c1', messageId: 'm1', sources: [SOURCE] } });
+    assert.equal(state.conversationId, 'c1');
+    state = conversationReducer(state, { type: 'event', assistantId: 'a1', event: { type: 'done', conversationId: 'c2', messageId: 'm1', citations: [], outcome: 'answered' } });
+    assert.equal(state.conversationId, 'c2');
+  });
+
+  it('sends the conversation id of the last answer with the next question', async () => {
+    const answer = [
+      sse('sources', { conversationId: 'c1', messageId: 'm1', sources: [SOURCE] }),
+      sse('text', { delta: 'Hello' }),
+      sse('done', { conversationId: 'c1', messageId: 'm1', citations: [SOURCE], outcome: 'answered' }),
+    ];
+    const { fetchImpl, bodies } = recordingFetch([sseFetch(answer), sseFetch(answer)]);
+    let state = NEW_CONVERSATION;
+    const dispatch = (action: ConversationAction): void => {
+      state = conversationReducer(state, action);
+    };
+
+    dispatch(asked(1));
+    await ask({ endpoint: ENDPOINT, message: 'question 1', conversationId: state.conversationId, fetchImpl, signal: new AbortController().signal, assistantId: 'a1' }, dispatch);
+    assert.equal(state.conversationId, 'c1');
+    assert.deepEqual(assistant(state, 'a1'), { id: 'a1', role: 'assistant', text: 'Hello', status: 'done', sources: [SOURCE], citations: [SOURCE], outcome: 'answered' });
+
+    dispatch(asked(2));
+    await ask({ endpoint: ENDPOINT, message: 'question 2', conversationId: state.conversationId, fetchImpl, signal: new AbortController().signal, assistantId: 'a2' }, dispatch);
+    assert.deepEqual(bodies, [{ message: 'question 1' }, { message: 'question 2', conversationId: 'c1' }]);
+  });
+
+  it('forgets an expired conversation and says so, so the next question starts a new one', async () => {
+    const expired: typeof fetch = async () =>
+      new Response(JSON.stringify({ code: 'conversation_not_found', message: 'gone' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+    const { fetchImpl, bodies } = recordingFetch([expired, sseFetch([sse('done', { conversationId: 'c2', messageId: 'm2', citations: [], outcome: 'answered' })])]);
+    let state: Conversation = { ...conversationReducer(NEW_CONVERSATION, asked(1)), conversationId: 'c-old' };
+    const dispatch = (action: ConversationAction): void => {
+      state = conversationReducer(state, action);
+    };
+
+    await ask({ endpoint: ENDPOINT, message: 'question 1', conversationId: state.conversationId, fetchImpl, signal: new AbortController().signal, assistantId: 'a1' }, dispatch);
+    assert.equal(state.conversationId, undefined);
+    assert.equal(assistant(state, 'a1')?.status, 'error');
+    assert.equal(assistant(state, 'a1')?.error?.message, 'This conversation has expired. Your next question starts a new one.');
+
+    dispatch(asked(2));
+    await ask({ endpoint: ENDPOINT, message: 'question 2', conversationId: state.conversationId, fetchImpl, signal: new AbortController().signal, assistantId: 'a2' }, dispatch);
+    assert.deepEqual(bodies, [{ message: 'question 1', conversationId: 'c-old' }, { message: 'question 2' }]);
+    assert.equal(state.conversationId, 'c2');
+  });
+
+  it('ignores stream data read after Stop', async () => {
+    const chunk = sse('sources', { conversationId: 'c1', messageId: 'm1', sources: [SOURCE] }) + sse('text', { delta: 'Hel' }) + sse('text', { delta: 'lo' });
+    const controller = new AbortController();
+    let state = conversationReducer(NEW_CONVERSATION, asked(1));
+    const dispatch = (action: ConversationAction): void => {
+      state = conversationReducer(state, action);
+      if (action.type === 'event' && action.event.type === 'text') {
+        controller.abort();
+      }
+    };
+
+    await ask({ endpoint: ENDPOINT, message: 'question 1', fetchImpl: openStreamFetch(chunk), signal: controller.signal, assistantId: 'a1' }, dispatch);
+    assert.equal(assistant(state, 'a1')?.text, 'Hel');
+    assert.equal(assistant(state, 'a1')?.status, 'stopped');
+  });
+
+  it('ignores stream data read after New chat, so the old conversation does not come back', async () => {
+    const chunk =
+      sse('sources', { conversationId: 'c1', messageId: 'm1', sources: [SOURCE] }) +
+      sse('text', { delta: 'late' }) +
+      sse('done', { conversationId: 'c1', messageId: 'm1', citations: [], outcome: 'answered' });
+    const controller = new AbortController();
+    let state = conversationReducer(NEW_CONVERSATION, asked(1));
+    const dispatch = (action: ConversationAction): void => {
+      state = conversationReducer(state, action);
+      if (action.type === 'event' && action.event.type === 'sources') {
+        controller.abort();
+        state = conversationReducer(state, { type: 'reset' });
+      }
+    };
+
+    await ask({ endpoint: ENDPOINT, message: 'question 1', fetchImpl: openStreamFetch(chunk), signal: controller.signal, assistantId: 'a1' }, dispatch);
+    assert.deepEqual(state, NEW_CONVERSATION);
   });
 });
