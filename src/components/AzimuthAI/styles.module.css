@@ -271,8 +271,9 @@
   border-inline-start: 3px solid var(--ifm-color-primary);
 }
 
-/* the copy button is the point of a Suggested request: keep it visible instead of revealing it on hover (touch has no hover) */
-.suggestedLabel + .code button {
+/* the copy button is the point of a Suggested request: keep it visible instead of revealing it on hover (touch has no hover).
+   Must outrank the theme's ".theme-code-block:hover .buttonGroup button" (0,3,1), which dims it to 0.4 on hover. */
+.markdown .suggestedLabel + .code :global(.theme-code-block) button {
   opacity: 0.8;
 }
 
