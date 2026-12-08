@@ -22,6 +22,10 @@ The vector tiles service serves the MapColonies vector layers as [Mapbox Vector 
 
 Use it to **display** vector layers in a map client. To search, filter or download features, use the [Query service](/docs/MapColonies/vector/Services/query) (WFS) instead.
 
+:::warning
+**You will need an API token as part of the [service authentication](/docs/MapColonies/authentication). &nbsp;**
+:::
+
 :::info Supported tile matrix set
 Tiles are served **only** in the [`WorldCRS84Quad`](/docs/ogc/protocols/ogc-api-tiles#worldcrs84quad) tile matrix set (WGS 84 longitude / latitude, 2 x 1 tiles at zoom 0). Your map client must use a geographic (`EPSG:4326`) projection. Web Mercator (`EPSG:3857`) tiles are not available.
 :::
@@ -51,8 +55,7 @@ A{Get Auth Token} -->|token| B[STEP 1<br/>List layers]
 | [4](#step-4) | `GET /collections/{collectionId}/tiles/WorldCRS84Quad/{tileMatrix}/{tileRow}/{tileCol}` | A vector tile |
 
 :::tip
-**To get an auth token [see this](/docs/MapColonies/authentication)**.<br/>
-Send it in every request, as the `token` query parameter or the `x-api-key` header. Map libraries load tiles by URL, so the examples below use the `token` query parameter.
+Send the token in every request, as the `token` query parameter or the `x-api-key` header. Map libraries load tiles by URL, so most examples below use the `token` query parameter.
 :::
 
 :::note
@@ -456,6 +459,87 @@ L.vectorGrid
 ```
 
 </TabItem>
+<TabItem value="maplibre" label="MapLibre GL JS (v6.15+)">
+
+:::caution Experimental
+Since [v6.15.0](https://github.com/maplibre/maplibre-gl-js/releases/tag/v6.15.0), MapLibre GL JS can render tiles cut in a custom tile matrix set with `addProjection`. The API is marked **experimental** and may change in later versions.
+:::
+
+MapLibre needs a single square tile at zoom 0, while `WorldCRS84Quad` has 2 x 1 tiles. The example declares a 360° x 360° square grid instead: its zoom `z + 1` has exactly the tiles of `WorldCRS84Quad` zoom `z` (same rows and columns), so a custom protocol subtracts 1 from the zoom when it requests a tile. The protocol also sends the token in the `x-api-key` header.
+
+```javascript title="map.js"
+import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+
+const SERVICE_URL = '<VECTOR_TILES_SERVICE_URL>';
+const TOKEN = '<TOKEN>';
+const COLLECTION_ID = 'buildings';
+
+// Step 3 - the layer's capabilities
+const tileSet = await (
+  await fetch(`${SERVICE_URL}/collections/${COLLECTION_ID}/tiles/WorldCRS84Quad?f=json`, { headers: { 'x-api-key': TOKEN } })
+).json();
+const template = tileSet.links.find((l) => l.rel === 'item' && l.templated).href;
+const zooms = tileSet.tileMatrixSetLimits.map((l) => Number(l.tileMatrix));
+const minZoom = Math.min(...zooms);
+const maxZoom = Math.max(...zooms);
+
+// Longitude / latitude used as is (Plate Carrée), on a 360 x 360 degrees square grid with its top-left corner at (-180, 90).
+// Zoom z + 1 of this grid = WorldCRS84Quad zoom z, with the same tile rows and columns.
+maplibregl.addProjection({
+  name: 'OGC:WorldCRS84Quad', // the name must contain a colon
+  projection: {
+    forward: ([lng, lat]) => [lng, lat],
+    inverse: ([x, y]) => [x, y],
+  },
+  tileMatrixSet: { origin: [-180, 90], extentAtZoom0: 360 },
+});
+
+// wcq://{z}/{y}/{x} -> WorldCRS84Quad tile at zoom z - 1
+maplibregl.addProtocol('wcq', async (params, abortController) => {
+  const [z, y, x] = params.url.replace('wcq://', '').split('/').map(Number);
+  const url = template
+    .replace('{tileMatrix}', String(z - 1))
+    .replace('{tileRow}', String(y))
+    .replace('{tileCol}', String(x));
+  const res = await fetch(url, { headers: { 'x-api-key': TOKEN }, signal: abortController.signal });
+  if (res.status === 204) return { data: new ArrayBuffer(0) }; // empty tile
+  if (!res.ok) throw new Error(`Tile request failed: ${res.status}`);
+  return { data: await res.arrayBuffer() };
+});
+
+const map = new maplibregl.Map({
+  container: 'map',
+  center: [34.78, 32.08],
+  zoom: minZoom + 1,
+  style: {
+    version: 8,
+    projection: { type: 'OGC:WorldCRS84Quad' },
+    sources: {
+      [COLLECTION_ID]: {
+        type: 'vector',
+        tiles: ['wcq://{z}/{y}/{x}'],
+        minzoom: minZoom + 1, // shifted by one, see above
+        maxzoom: maxZoom + 1, // over it, the last level is overzoomed
+        bounds: [-180, -90, 180, 90], // the lower half of the square grid has no tiles
+      },
+    },
+    layers: [
+      {
+        id: 'buildings-fill',
+        type: 'fill',
+        source: COLLECTION_ID,
+        'source-layer': 'buildings', // MVT layer id from tileSet.layers
+        paint: { 'fill-color': '#4285f4', 'fill-opacity': 0.4, 'fill-outline-color': '#1a73e8' },
+      },
+    ],
+  },
+});
+```
+
+Map zoom levels are shifted by one too: remember it when you set `minzoom` / `maxzoom` on style layers or use zoom expressions. A map in a custom projection doesn't render world copies, and GeoJSON sources need the `definition` property of `addProjection` (see the MapLibre documentation).
+
+</TabItem>
 <TabItem value="python" label="Python">
 
 Fetch and decode tiles on the server side with [`requests`](https://pypi.org/project/requests/) and [`mapbox-vector-tile`](https://pypi.org/project/mapbox-vector-tile/).
@@ -529,5 +613,6 @@ Decoded geometries are in tile pixel coordinates (`0` to the tile `extent`, usua
 |-|-|
 | OpenLayers | ✅ Supported, with an `EPSG:4326` view and a matching tile grid |
 | Leaflet | ✅ Supported, with `L.CRS.EPSG4326` and Leaflet.VectorGrid |
-| MapLibre GL JS / Mapbox GL JS | ❌ Render vector tiles only in Web Mercator |
+| MapLibre GL JS v6.15+ | 🧪 Experimental, with a custom projection (`addProjection`), see the MapLibre tab above |
+| MapLibre GL JS before v6.15 / Mapbox GL JS | ❌ Render vector tiles only in Web Mercator |
 | CesiumJS | ⚠️ No built-in MVT support, requires a third-party plugin that accepts a geographic tiling scheme |
