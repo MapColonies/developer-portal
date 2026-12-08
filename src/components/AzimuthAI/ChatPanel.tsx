@@ -6,12 +6,11 @@ import { outcomeNote } from './errors';
 import { resolveLink, buildAllowedOrigins } from './links';
 import Markdown from './Markdown';
 import SiteLink from './SiteLink';
-import { useAzimuthChat, type ChatMessage } from './useAzimuthChat';
+import type { AssistantMessage } from './conversation';
+import { useAzimuthChat } from './useAzimuthChat';
 import styles from './styles.module.css';
 
 export const PANEL_TITLE = 'MapColonies AzimuthAI';
-
-type AssistantMessage = Extract<ChatMessage, { role: 'assistant' }>;
 
 interface ChatPanelProps {
   endpoint: string;
