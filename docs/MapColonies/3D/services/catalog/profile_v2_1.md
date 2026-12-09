@@ -17,8 +17,9 @@ tags:
 3. The **3D** sub-system Catalog profile fields with information of each of them:
 
 #### Changes from previous profile:
+- Sources: the client sends productType, productSubType, description, keywords, classification and region; `Product.shp` gives the footprint, the product attributes and the summary of its parts; `ShapeMetadata.shp` gives the parts, one row per part.
 - Renamed: `mc:SRS` → `mc:srsId`, `mc:SRSName` → `mc:srsName`, `mc:maxHorizontalAccuracyCE90` → `mc:maxAbsoluteAccuracyCEP90`, `mc:accuracyLE90` → `mc:maxAbsoluteAccuracyLEP90`.
-- Added: `mc:minResolutionMeter`, `mc:maxResolutionMeter`, `mc:maxAbsoluteAccuracySEP90`, `mc:maxRelativeAccuracyCEP90`, `mc:maxRelativeAccuracyLEP90`, `mc:maxRelativeAccuracySEP90`, `mc:description`, `mc:keywords`, `mc:productionDate`, `mc:tilesVersion`.
+- Added: `mc:minResolutionMeter`, `mc:maxResolutionMeter`, `mc:maxAbsoluteAccuracySEP90`, `mc:maxRelativeAccuracyCEP90`, `mc:maxRelativeAccuracyLEP90`, `mc:maxRelativeAccuracySEP90`, `mc:description`, `mc:keywords`, `mc:productionTimeUTC`, `mc:tilesVersion`.
 - Removed: `mc:productBBox`, `mc:productSource`, `mc:creationDateUTC`, `mc:updateDateUTC`.
 - `mc:productStatus` adds `BEING_DELETED`.
 - Every model has its parts in a WFS layer, see [3D Parts (WFS)](#3d-parts-wfs).
@@ -26,35 +27,35 @@ tags:
 | **PYCSW Queryable/XML <br/> Element Name** | **Type** | **Description** |
 | ----------- | ----------- | ----------- |
 | mc:id | text | unique internal catalog item id (uuid) <br/> AUTO_GENERATED |
-| mc:productId | text | unique external product id, from the ShapeMetadata `prodID` attribute <br/> with `mc:productVersion` it links the record to its parts <br/> pattern: starts with a letter, then letters, numbers and underscores (max 37 characters) |
-| mc:productName | text | the product name <br/> inserted by the client <br/> maxLength: 120 |
+| mc:productId | text | unique external product id, from the `Product.shp` `prodID` attribute (every part has the same `prodID`) <br/> with `mc:productVersion` it links the record to its parts <br/> pattern: starts with a letter, then letters, numbers and underscores (max 37 characters) |
+| mc:productName | text | the product name, unique in the catalog <br/> from the `Product.shp` `prodName` attribute <br/> maxLength: 120 |
 | mc:productVersion | int | the product version <br/> AUTO_GENERATED: ***1*** on a new ingestion |
 | mc:productType | enum  | **Valid Values**: <br/> 3DPhotoRealistic / 3DPhotoRealisticBest / 3DSemantic / 3DSemanticMesh / QuantizedMeshDTMBest / QuantizedMeshDSMBest / 3DPointCloud <br/> default: 3DPhotoRealistic |
 | mc:productSubType | text | additional classification of the product that provides a more specific description within the selected productType <br/> optional |
 | mc:description | text | the product description <br/> inserted by the client <br/> optional |
 | mc:keywords | text | key words relevant for the product <br/> inserted by the client <br/> optional |
 | mc:links | text | available links for current product CSW Links <br /> structure of links in the format ***name,description,protocol,url[^„,[^„,]]*** <br/> AUTO_GENERATED |
-| mc:imagingTimeBeginUTC | date | start imaging date of raw product (UTC) <br/> the earliest `dateStart` of the parts <br/> **not later than "mc:imagingTimeEndUTC"** |
-| mc:imagingTimeEndUTC | date | end imaging date of raw product (UTC) <br/> the latest `dateEnd` of the parts <br/> **not earlier than "mc:imagingTimeBeginUTC" and not in the future** |
-| mc:minResolutionMeter | double | the minimum resolution of the product in meters <br/> the minimum `minResM` of the parts <br/> double unsigned valid: **0.01 to 8000** (not more than max res) |
-| mc:maxResolutionMeter | double | the maximum resolution of the product in meters <br/> the maximum `maxResM` of the parts <br/> double unsigned valid: **0.01 to 8000** (not less than min res) |
-| mc:maxAbsoluteAccuracyCEP90 | double | CEP90 maximum absolute horizontal plane accuracy in meters <br/> from the ShapeMetadata `absCep90` attribute (the same in every part) <br/> double unsigned valid: **0 to 999** |
-| mc:maxAbsoluteAccuracyLEP90 | double | LEP90 maximum absolute vertical accuracy in meters <br/> the maximum `absLep90` of the parts <br/> double unsigned valid: **0 to 999** |
-| mc:maxAbsoluteAccuracySEP90 | double | SEP90 maximum absolute spherical accuracy in meters <br/> the maximum `absSep90` of the parts <br/> double unsigned valid: **0 to 999** <br/> optional |
-| mc:maxRelativeAccuracyCEP90 | double | CEP90 maximum relative horizontal plane accuracy in meters <br/> the maximum `relCep90` of the parts <br/> double unsigned valid: **0 to 999** <br/> optional |
-| mc:maxRelativeAccuracyLEP90 | double | LEP90 maximum relative vertical accuracy in meters <br/> the maximum `relLep90` of the parts <br/> double unsigned valid: **0 to 999** <br/> optional |
-| mc:maxRelativeAccuracySEP90 | double | SEP90 maximum relative spherical accuracy in meters <br/> the maximum `relSep90` of the parts <br/> double unsigned valid: **0 to 999** <br/> optional |
-| mc:sensors | text | list of sensors used as a source for the product <br/> the distinct `sensors` of all the parts <br/> comma separated list |
+| mc:imagingTimeBeginUTC | date | start imaging date of raw product (UTC) <br/> from the `Product.shp` `dateStart` attribute (the earliest `dateStart` of the parts) <br/> **not later than "mc:imagingTimeEndUTC"** |
+| mc:imagingTimeEndUTC | date | end imaging date of raw product (UTC) <br/> from the `Product.shp` `dateEnd` attribute (the latest `dateEnd` of the parts) <br/> **not earlier than "mc:imagingTimeBeginUTC" and not in the future** |
+| mc:minResolutionMeter | double | the minimum resolution of the product in meters <br/> from the `Product.shp` `minResM` attribute (the minimum of the parts) <br/> double unsigned valid: **0.01 to 8000** (not more than max res) |
+| mc:maxResolutionMeter | double | the maximum resolution of the product in meters <br/> from the `Product.shp` `maxResM` attribute (the maximum of the parts) <br/> double unsigned valid: **0.01 to 8000** (not less than min res) |
+| mc:maxAbsoluteAccuracyCEP90 | double | CEP90 maximum absolute horizontal plane accuracy in meters <br/> from the `Product.shp` `absCep90` attribute <br/> double unsigned valid: **0 to 999** |
+| mc:maxAbsoluteAccuracyLEP90 | double | LEP90 maximum absolute vertical accuracy in meters <br/> from the `Product.shp` `absLep90` attribute (the maximum of the parts) <br/> double unsigned valid: **0 to 999** |
+| mc:maxAbsoluteAccuracySEP90 | double | SEP90 maximum absolute spherical accuracy in meters <br/> from the `Product.shp` `absSep90` attribute (the maximum of the parts) <br/> double unsigned valid: **0 to 999** <br/> optional |
+| mc:maxRelativeAccuracyCEP90 | double | CEP90 maximum relative horizontal plane accuracy in meters <br/> from the `Product.shp` `relCep90` attribute (the maximum of the parts) <br/> double unsigned valid: **0 to 999** <br/> optional |
+| mc:maxRelativeAccuracyLEP90 | double | LEP90 maximum relative vertical accuracy in meters <br/> from the `Product.shp` `relLep90` attribute (the maximum of the parts) <br/> double unsigned valid: **0 to 999** <br/> optional |
+| mc:maxRelativeAccuracySEP90 | double | SEP90 maximum relative spherical accuracy in meters <br/> from the `Product.shp` `relSep90` attribute (the maximum of the parts) <br/> double unsigned valid: **0 to 999** <br/> optional |
+| mc:sensors | text | list of sensors used as a source for the product <br/> from the `Product.shp` `sensors` attribute, each sensor once <br/> comma separated list |
 | mc:footprint | geojson | geographical delineation of the product / model trace <br/> the outer polygon of `Product.shp` <br/> longitude: **-180 to 180**, latitude: **-90 to 90** |
 | mc:tilesVersion | text | the 3D Tiles version of the model <br/> the `asset.version` of its `tileset.json` <br/> valid: a version of **1.0** or above, ex: 1.0, 1.1 |
-| mc:srsId | text | reference System ID (EPSG code) <br/> inserted by the client <br /> ex: 4326 |
-| mc:srsName | text | name of reference system <br/> inserted by the client |
+| mc:srsId | text | reference System ID (EPSG code) <br/> from the `Product.shp` `srsId` attribute <br /> ex: 4326 |
+| mc:srsName | text | name of reference system <br/> from the `Product.shp` `srsName` attribute |
 | mc:region | text | sector / countries <br/> the client regions together with the `countries` of all the parts <br/> comma separated list |
 | mc:classification | text | product classification / confidentiality <br /> inserted by the client, a number between **0 and 100** that is one of the classification lookup-table values |
-| mc:producerName | text | manufacturer / organization that produced / supplied the product <br/> inserted by the client |
-| mc:productionSystem | text | the production system <br/> from the ShapeMetadata `prodSys` attribute |
-| mc:productionSystemVersion | text | the version of the production system <br/> from the ShapeMetadata `prodVer` attribute <br/> maxLength: 20 |
-| mc:productionDate | date | the production date of the product <br/> the latest `prodDate` of the parts |
+| mc:producerName | text | manufacturer / organization that produced / supplied the product <br/> from the `Product.shp` `producer` attribute |
+| mc:productionSystem | text | the production system <br/> from the `Product.shp` `prodSys` attribute |
+| mc:productionSystemVersion | text | the version of the production system <br/> from the `Product.shp` `prodVer` attribute <br/> maxLength: 20 |
+| mc:productionTimeUTC | date | the production time of the product (UTC) <br/> from the `Product.shp` `prodDate` attribute |
 | mc:productStatus | enum | Status of the product <br /> **Valid values**:  PUBLISHED / UNPUBLISHED / BEING_DELETED <br /> default: ***UNPUBLISHED***|
 | mc:type | enum | type of the catalog <br /> **Valid values**: RECORD_3D <br /> default: ***RECORD_3D***|
 | mc:insertDate | date | the date when item was added to catalog <br/>  <br/> AUTO_GENERATED: ***CURRENT_TIME*** |
@@ -66,7 +67,7 @@ Every 3D model is made of parts. Each part is one polygon of the model's `ShapeM
 
 1. **layer name** = `parts_<productId>_v<productVersion>`, one layer per product version
 2. **geometry** = `footprint`, Polygon, EPSG:4326
-3. A part belongs to the record with the same `mc:productId` and `mc:productVersion`; the record metadata summarizes its parts.
+3. A part belongs to the record with the same `mc:productId` and `mc:productVersion`: every `ShapeMetadata.shp` row must have the `prodID` of `Product.shp`. Each part has its own name, production date and producer; `Product.shp` carries the summary of the parts.
 4. The **3D** parts fields with information of each of them:
 
 | **WFS Property Name** | **Type** | **Description** |
