@@ -213,7 +213,7 @@ function Panel({ endpoint, open, onClose }: ChatPanelProps): JSX.Element {
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
           rows={2}
-          dir="auto"
+          dir={detectMessageDirection(draft)}
           placeholder="Ask a question…"
           aria-label="Your question"
         />
