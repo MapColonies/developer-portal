@@ -1,0 +1,116 @@
+/** Link policy for model-written Markdown: only the portal's own pages may be linked. */
+
+/** Control characters and whitespace that browsers strip or tolerate inside URLs, a classic way to dodge checks. */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_CHARS = /[\u0000- \u007f-\u009f\\]/;
+
+/**
+ * Characters that must not survive percent-decoding of a path. Docusaurus <Link> hands the path to history, which runs
+ * decodeURI on it, so "%5C" and "%09" turn into a backslash and a tab, which browsers read as "/" and strip, turning
+ * "/%5Cevil.example" into the off-origin "//evil.example". A space is fine here (it is encoded again by the browser).
+ */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_DECODED = /[\u0000-\u001f\u007f-\u009f\\]/;
+
+/** Static files served next to the pages (OpenAPI specs, the Corpus, images): not routes, so never client-side links. */
+const STATIC_FILE = /\.(?:ya?ml|json|pdf|zip|gz|tgz|txt|csv|xml|png|jpe?g|gif|svg|webp|ico|map|js|css|woff2?)$/i;
+
+function isSafeAfterDecoding(path: string): boolean {
+  let current = path;
+  for (let i = 0; i < 4; i += 1) {
+    if (UNSAFE_DECODED.test(current) || current.startsWith('//')) {
+      return false;
+    }
+    let decoded: string;
+    try {
+      decoded = decodeURI(current);
+    } catch {
+      return false;
+    }
+    if (decoded === current) {
+      return true;
+    }
+    current = decoded;
+  }
+  return false;
+}
+
+/** `/docs/x` yes; `//evil.example` (protocol-relative), `/\evil.example`, `docs/x` and `#x` no. */
+export function isSiteRelative(href: string): boolean {
+  return href.startsWith('/') && !href.startsWith('//') && !UNSAFE_CHARS.test(href);
+}
+
+/** Origins that count as "the portal": the configured site URL and the origin the page is being served from. */
+export function buildAllowedOrigins(siteUrl: string, locationOrigin?: string): string[] {
+  const origins: string[] = [];
+  for (const candidate of [siteUrl, locationOrigin]) {
+    if (!candidate) {
+      continue;
+    }
+    try {
+      const { origin } = new URL(candidate);
+      if (origin !== 'null' && !origins.includes(origin)) {
+        origins.push(origin);
+      }
+    } catch {}
+  }
+  return origins;
+}
+
+export interface LinkContext {
+  allowedOrigins: string[];
+  locationOrigin: string;
+  /** the site's baseUrl, e.g. "/developer-portal/" (or "/") */
+  baseUrl: string;
+}
+
+export interface ResolvedLink {
+  href: string;
+  /** The path relative to the baseUrl, set only for pages, not static files. */
+  internalPath?: string;
+}
+
+export function resolveLink(href: string | undefined, context: LinkContext): ResolvedLink | null {
+  if (!href || UNSAFE_CHARS.test(href)) {
+    return null;
+  }
+  let url: URL;
+  try {
+    if (isSiteRelative(href)) {
+      url = new URL(href, context.locationOrigin);
+    } else {
+      url = new URL(href);
+      if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !context.allowedOrigins.includes(url.origin)) {
+        return null;
+      }
+    }
+  } catch {
+    return null;
+  }
+  if (url.origin !== context.locationOrigin) {
+    // another allowed origin (the production site while previewing elsewhere): a plain link
+    return { href: url.href };
+  }
+  // A page of the running site. The Corpus stores portal links without the baseUrl ("/docs/x"), the model may also
+  // write them with it ("/developer-portal/docs/x"); both mean the same page. Repeated slashes are collapsed first so
+  // "/developer-portal//evil.example" cannot turn into the protocol-relative "//evil.example".
+  const base = context.baseUrl.endsWith('/') ? context.baseUrl : `${context.baseUrl}/`;
+  const pathname = url.pathname.replace(/\/{2,}/g, '/');
+  let rest = pathname;
+  if (pathname.startsWith(base)) {
+    rest = pathname.slice(base.length);
+  } else if (pathname === base.slice(0, -1)) {
+    rest = '';
+  }
+  const path = `/${rest.replace(/^\/+/, '')}`;
+  if (!isSafeAfterDecoding(path)) {
+    return null;
+  }
+  const internalPath = `${path}${url.search}${url.hash}`;
+  const resolvedHref = `${base}${internalPath.slice(1)}`;
+  if (STATIC_FILE.test(path)) {
+    // a file, not a page of the single-page app: a client-side route would show its 404 page
+    return { href: resolvedHref };
+  }
+  return { href: resolvedHref, internalPath };
+}
