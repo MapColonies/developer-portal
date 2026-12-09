@@ -112,3 +112,11 @@ export function outcomeNote(outcome: Outcome): string | undefined {
       return undefined;
   }
 }
+
+/**
+ * The engine writes its own text for not_covered, refused and handoff answers, so the widget's note is only a
+ * fallback for a message with no text.
+ */
+export function noteForMessage(outcome: Outcome | undefined, text: string): string | undefined {
+  return outcome && text.trim() === '' ? outcomeNote(outcome) : undefined;
+}
