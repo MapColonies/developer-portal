@@ -1,0 +1,618 @@
+---
+id: vector-tiles-service
+slug: vector-tiles
+title: Vector Tiles 🧩
+description: Consume vector layers as Mapbox Vector Tiles with OGC API - Tiles
+tags:
+  - vector
+  - API
+  - ogc
+  - tiles
+  - layers
+  - openlayers
+  - leaflet
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Vector Tiles Service 🧩
+
+The vector tiles service serves the MapColonies vector layers as [Mapbox Vector Tiles (MVT)](https://github.com/mapbox/vector-tile-spec) through the [OGC API - Tiles](/docs/ogc/protocols/ogc-api-tiles) standard.
+
+Use it to **display** vector layers in a map client.
+
+:::warning
+**You will need an API token as part of the [service authentication](/docs/MapColonies/authentication). &nbsp;**
+:::
+
+:::info Supported tile matrix set
+Tiles are served **only** in the [`WorldCRS84Quad`](/docs/ogc/protocols/ogc-api-tiles#worldcrs84quad) tile matrix set (WGS 84 longitude / latitude, 2 x 1 tiles at zoom 0). Your map client must use a geographic (`EPSG:4326`) projection. Web Mercator (`EPSG:3857`) tiles are not available.
+:::
+
+## Request flow
+
+Every layer (collection) has its own tileset metadata, which acts as the layer's capabilities: the zoom levels, the rows and columns that have data, the MVT layers inside each tile and the URL template of the tiles. Read it once per layer, then request tiles.
+
+```mermaid
+flowchart LR
+A{Get Auth Token} -->|token| B[STEP 1<br/>List layers]
+    subgraph OGC API - Tiles
+      direction LR
+        B -->|collectionId| D[STEP 2<br/>List the layer's tilesets]
+        D -->|WorldCRS84Quad tileset| E[STEP 3<br/>Get the layer's capabilities]
+        E -->|limits, MVT layers, URL template| F{Compute tile}
+        F -->|tileMatrix, tileRow, tileCol| G[STEP 4<br/>Get tile]
+        G --> H((MVT tile))
+    end
+```
+
+| Step | Request | What you get |
+|-|-|-|
+| [1](#step-1) | `GET /collections` | The available vector layers |
+| [2](#step-2) | `GET /collections/{collectionId}/tiles` | The tilesets of one layer (only `WorldCRS84Quad`) |
+| [3](#step-3) | `GET /collections/{collectionId}/tiles/WorldCRS84Quad` | The layer's capabilities: limits, MVT layers and the tile URL template |
+| [4](#step-4) | `GET /collections/{collectionId}/tiles/WorldCRS84Quad/{tileMatrix}/{tileRow}/{tileCol}` | A vector tile |
+
+:::tip
+Send the token in every request, as the `token` query parameter or the `x-api-key` header. Map libraries load tiles by URL, so most examples below use the `token` query parameter.
+:::
+
+:::note
+The responses on this page are examples. Collection names, extents, zoom levels and attributes depend on the layers in your environment.
+:::
+
+## List the layers (Step 1) {#step-1}
+
+```bash
+curl --location '<VECTOR_TILES_SERVICE_URL>/collections?f=json&token=<TOKEN>'
+```
+
+<details>
+  <summary>Response</summary>
+
+```json title="Response"
+{
+  "collections": [
+    {
+      "id": "buildings",
+      "title": "buildings",
+      "extent": {
+        "spatial": {
+          "bbox": [[34.21269226074219, 29.4852237701416, 35.87874221801758, 33.35012435913086]],
+          "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+        }
+      },
+      "links": [
+        {
+          "rel": "http://www.opengis.net/def/rel/ogc/1.0/tilesets-vector",
+          "type": "application/json",
+          "title": "Vector tilesets of buildings",
+          "href": "<VECTOR_TILES_SERVICE_URL>/collections/buildings/tiles?f=json"
+        }
+      ]
+    }
+  ]
+}
+```
+</details>
+
+Pick a layer and save its `id`, the `collectionId`. The `extent.spatial.bbox` is the area that has data, which you can use to limit the layer in your map. Follow the `http://www.opengis.net/def/rel/ogc/1.0/tilesets-vector` link to get the layer's tilesets.
+
+## List the layer's tilesets (Step 2) {#step-2}
+
+```bash
+curl --location '<VECTOR_TILES_SERVICE_URL>/collections/buildings/tiles?f=json&token=<TOKEN>'
+```
+
+<details>
+  <summary>Response</summary>
+
+```json title="Response"
+{
+  "tilesets": [
+    {
+      "title": "buildings (WorldCRS84Quad)",
+      "dataType": "vector",
+      "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+      "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+      "links": [
+        {
+          "rel": "self",
+          "type": "application/json",
+          "href": "<VECTOR_TILES_SERVICE_URL>/collections/buildings/tiles/WorldCRS84Quad?f=json"
+        },
+        {
+          "rel": "http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme",
+          "type": "application/json",
+          "href": "<VECTOR_TILES_SERVICE_URL>/tileMatrixSets/WorldCRS84Quad?f=json"
+        }
+      ]
+    }
+  ]
+}
+```
+</details>
+
+Take the `self` link of the tileset whose `tileMatrixSetURI` ends with `WorldCRS84Quad`.
+
+## Get the layer's capabilities (Step 3) {#step-3}
+
+The tileset metadata describes how the layer is tiled:
+
+```bash
+curl --location '<VECTOR_TILES_SERVICE_URL>/collections/buildings/tiles/WorldCRS84Quad?f=json&token=<TOKEN>'
+```
+
+<details>
+  <summary>Response</summary>
+
+```json title="Response"
+{
+  "title": "buildings (WorldCRS84Quad)",
+  "dataType": "vector",
+  "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+  "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+  "links": [
+    {
+      "rel": "self",
+      "type": "application/json",
+      "href": "<VECTOR_TILES_SERVICE_URL>/collections/buildings/tiles/WorldCRS84Quad?f=json"
+    },
+    {
+      "rel": "http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme",
+      "type": "application/json",
+      "href": "<VECTOR_TILES_SERVICE_URL>/tileMatrixSets/WorldCRS84Quad?f=json"
+    },
+    {
+      "rel": "item",
+      "type": "application/vnd.mapbox-vector-tile",
+      "templated": true,
+      "href": "<VECTOR_TILES_SERVICE_URL>/collections/buildings/tiles/WorldCRS84Quad/{tileMatrix}/{tileRow}/{tileCol}?f=mvt"
+    }
+  ],
+  "tileMatrixSetLimits": [
+    { "tileMatrix": "10", "minTileRow": 322, "maxTileRow": 344, "minTileCol": 1218, "maxTileCol": 1228 },
+    { "tileMatrix": "11", "minTileRow": 644, "maxTileRow": 688, "minTileCol": 2437, "maxTileCol": 2456 },
+    ...
+  ],
+  "layers": [
+    {
+      "id": "buildings",
+      "dataType": "vector",
+      "geometryDimension": 2,
+      "minTileMatrix": "10",
+      "maxTileMatrix": "16",
+      "propertiesSchema": {
+        "type": "object",
+        "properties": {
+          "osm_id": { "type": "integer" },
+          "building_type": { "type": "string" },
+          "relative_feature_height": { "type": "number" }
+        }
+      }
+    }
+  ],
+  "boundingBox": {
+    "lowerLeft": [34.21269226074219, 29.4852237701416],
+    "upperRight": [35.87874221801758, 33.35012435913086],
+    "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+  }
+}
+```
+</details>
+
+Save the following values:
+
+| Value | Where | Used for |
+|-|-|-|
+| Tile URL template | The link with `"rel": "item"` and `"templated": true` | Building tile URLs. Prefer it over building the path by hand |
+| Zoom range | The first and last `tileMatrix` in `tileMatrixSetLimits` | The layer's min / max zoom. Over the max zoom, reuse (overzoom) the max zoom tiles |
+| Tile limits | `minTileRow`, `maxTileRow`, `minTileCol`, `maxTileCol` per zoom level | Skipping requests for tiles that have no data |
+| MVT layers | `layers[].id` | Styling: each tile holds one MVT layer per entry, with the attributes in `propertiesSchema` |
+| Extent | `boundingBox` | Limiting the layer and zooming to the data |
+
+## Request a tile (Step 4) {#step-4}
+
+Replace `{tileMatrix}`, `{tileRow}` and `{tileCol}` in the URL template, and add the token:
+
+```bash
+curl --location '<VECTOR_TILES_SERVICE_URL>/collections/buildings/tiles/WorldCRS84Quad/14/5271/19549?f=mvt&token=<TOKEN>' \
+  --header 'Accept: application/vnd.mapbox-vector-tile' \
+  --output 14_5271_19549.mvt
+```
+
+:::warning
+The order in the path is `{tileMatrix}/{tileRow}/{tileCol}`, which is **`z/y/x`**. Row `0` is the northernmost row (the origin is the top-left corner, `-180, 90`).
+:::
+
+To find the tile that contains a point at zoom level `z` in `WorldCRS84Quad`:
+
+```javascript
+const tileSizeDeg = 180 / 2 ** z;
+const tileCol = Math.floor((lon + 180) / tileSizeDeg);
+const tileRow = Math.floor((90 - lat) / tileSizeDeg);
+// e.g. lon 34.7818, lat 32.0853, z 14  ->  tileRow 5271, tileCol 19549
+```
+
+| Status | Meaning |
+|-|-|
+| `200` | The tile, as `application/vnd.mapbox-vector-tile` |
+| `204` | The tile is inside the limits but has no features. Treat it as an empty tile |
+| `400` / `404` | The zoom level, row or column is outside the tile matrix set or the layer's limits |
+| `401` / `403` | The token is missing, invalid or has no permission for this layer |
+
+## Code examples
+
+:::warning
+**The examples are a starting point; adapt them to your application.**
+:::
+
+<Tabs>
+<TabItem value="ts" label="TypeScript (fetch)">
+
+Read a layer's capabilities, then fetch and decode one tile. Decoding uses [`@mapbox/vector-tile`](https://www.npmjs.com/package/@mapbox/vector-tile) and [`pbf`](https://www.npmjs.com/package/pbf).
+
+```typescript title="vectorTiles.ts"
+import { VectorTile } from '@mapbox/vector-tile';
+import Protobuf from 'pbf';
+
+const SERVICE_URL = '<VECTOR_TILES_SERVICE_URL>';
+const TOKEN = '<TOKEN>';
+const TMS_ID = 'WorldCRS84Quad';
+
+interface Link { rel: string; href: string; type?: string; templated?: boolean }
+interface TileMatrixLimits {
+  tileMatrix: string; minTileRow: number; maxTileRow: number; minTileCol: number; maxTileCol: number;
+}
+interface TileSetMetadata {
+  links: Link[];
+  tileMatrixSetLimits?: TileMatrixLimits[];
+  layers?: { id: string; minTileMatrix?: string; maxTileMatrix?: string }[];
+}
+
+const withToken = (url: string): string => {
+  const u = new URL(url);
+  u.searchParams.set('token', TOKEN);
+  return u.toString();
+};
+
+// Step 3 - the layer's capabilities
+export async function getTileSet(collectionId: string): Promise<TileSetMetadata> {
+  const res = await fetch(withToken(`${SERVICE_URL}/collections/${collectionId}/tiles/${TMS_ID}`), {
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error(`Tileset request failed: ${res.status}`);
+  return res.json();
+}
+
+export function getTileUrlTemplate(tileSet: TileSetMetadata): string {
+  const item = tileSet.links.find(
+    (l) => l.rel === 'item' && l.templated && l.type === 'application/vnd.mapbox-vector-tile'
+  ) ?? tileSet.links.find((l) => l.rel === 'item' && l.templated);
+  if (!item) throw new Error('Tileset has no templated tile link');
+  return item.href;
+}
+
+export function isTileInLimits(tileSet: TileSetMetadata, z: number, row: number, col: number): boolean {
+  if (!tileSet.tileMatrixSetLimits) return true;
+  const limits = tileSet.tileMatrixSetLimits.find((l) => l.tileMatrix === String(z));
+  return !!limits && row >= limits.minTileRow && row <= limits.maxTileRow &&
+    col >= limits.minTileCol && col <= limits.maxTileCol;
+}
+
+// WorldCRS84Quad: 2 x 1 tiles at zoom 0, origin at the top-left corner (-180, 90)
+export function lonLatToTile(lon: number, lat: number, z: number) {
+  const tileSizeDeg = 180 / 2 ** z;
+  return {
+    row: Math.min(Math.floor((90 - lat) / tileSizeDeg), 2 ** z - 1),
+    col: Math.min(Math.floor((lon + 180) / tileSizeDeg), 2 ** (z + 1) - 1),
+  };
+}
+
+// Step 4 - request and decode a tile
+export async function getTile(tileSet: TileSetMetadata, z: number, row: number, col: number) {
+  if (!isTileInLimits(tileSet, z, row, col)) return undefined; // no data there
+
+  const url = getTileUrlTemplate(tileSet)
+    .replace('{tileMatrix}', String(z))
+    .replace('{tileRow}', String(row))
+    .replace('{tileCol}', String(col));
+
+  const res = await fetch(withToken(url), {
+    headers: { Accept: 'application/vnd.mapbox-vector-tile' },
+  });
+  if (res.status === 204) return undefined; // empty tile
+  if (!res.ok) throw new Error(`Tile request failed: ${res.status}`);
+
+  return new VectorTile(new Protobuf(await res.arrayBuffer()));
+}
+
+// Usage
+const tileSet = await getTileSet('buildings');
+const { row, col } = lonLatToTile(34.7818, 32.0853, 14);
+const tile = await getTile(tileSet, 14, row, col);
+const buildings = tile?.layers['buildings'];
+for (let i = 0; i < (buildings?.length ?? 0); i++) {
+  console.log(buildings!.feature(i).properties);
+}
+```
+
+</TabItem>
+<TabItem value="openlayers" label="OpenLayers">
+
+OpenLayers renders MVT in any projection, given a tile grid that matches the tile matrix set. The map view must use `EPSG:4326`.
+
+```javascript title="map.js"
+import Map from 'ol/Map';
+import View from 'ol/View';
+import MVT from 'ol/format/MVT';
+import VectorTileLayer from 'ol/layer/VectorTile';
+import VectorTileSource from 'ol/source/VectorTile';
+import TileGrid from 'ol/tilegrid/TileGrid';
+import { Fill, Stroke, Style } from 'ol/style';
+
+const SERVICE_URL = '<VECTOR_TILES_SERVICE_URL>';
+const TOKEN = '<TOKEN>';
+const COLLECTION_ID = 'buildings';
+
+// Step 3 - the layer's capabilities
+const tileSetUrl = new URL(`${SERVICE_URL}/collections/${COLLECTION_ID}/tiles/WorldCRS84Quad`);
+tileSetUrl.searchParams.set('token', TOKEN);
+const tileSet = await (await fetch(tileSetUrl, { headers: { Accept: 'application/json' } })).json();
+
+// Tile URL template -> OpenLayers template ({tileMatrix}/{tileRow}/{tileCol} = {z}/{y}/{x})
+const item = tileSet.links.find((l) => l.rel === 'item' && l.templated);
+const template = item.href.replace('{tileMatrix}', '{z}').replace('{tileRow}', '{y}').replace('{tileCol}', '{x}');
+const urlTemplate = `${template}${template.includes('?') ? '&' : '?'}token=${encodeURIComponent(TOKEN)}`;
+
+// Zoom range and extent from the capabilities
+const zooms = tileSet.tileMatrixSetLimits.map((l) => Number(l.tileMatrix));
+const minZoom = Math.min(...zooms);
+const maxZoom = Math.max(...zooms);
+const extent = tileSet.boundingBox
+  ? [...tileSet.boundingBox.lowerLeft, ...tileSet.boundingBox.upperRight]
+  : undefined;
+
+// WorldCRS84Quad tile grid: origin top-left (-180, 90), 256px tiles, 0.703125 deg/pixel at zoom 0 (2 x 1 tiles)
+const tileGrid = new TileGrid({
+  extent: [-180, -90, 180, 90],
+  origin: [-180, 90],
+  tileSize: 256,
+  minZoom,
+  resolutions: Array.from({ length: maxZoom + 1 }, (_, z) => 0.703125 / 2 ** z),
+});
+
+const layer = new VectorTileLayer({
+  extent,
+  source: new VectorTileSource({
+    format: new MVT(),
+    projection: 'EPSG:4326',
+    tileGrid,
+    url: urlTemplate,
+    // To send the token as a header instead of a query parameter:
+    // tileLoadFunction: (tile, url) => {
+    //   tile.setLoader(async (extent, resolution, projection) => {
+    //     const res = await fetch(url, { headers: { 'x-api-key': TOKEN } });
+    //     const features = tile.getFormat().readFeatures(await res.arrayBuffer(), { extent, featureProjection: projection });
+    //     tile.setFeatures(features);
+    //   });
+    // },
+  }),
+  style: new Style({
+    fill: new Fill({ color: 'rgba(66, 133, 244, 0.4)' }),
+    stroke: new Stroke({ color: '#1a73e8', width: 1 }),
+  }),
+});
+
+const map = new Map({
+  target: 'map',
+  layers: [layer],
+  view: new View({ projection: 'EPSG:4326', center: [34.78, 32.08], zoom: minZoom }),
+});
+```
+
+:::tip
+In OpenLayers 7+ you can also use `ol/source/OGCVectorTile`, which reads the tileset metadata for you: `new OGCVectorTile({ url: '<tileset metadata URL>', format: new MVT(), projection: 'EPSG:4326' })`. Check that the token also reaches the tile requests in your setup.
+:::
+
+</TabItem>
+<TabItem value="leaflet" label="Leaflet">
+
+Leaflet's `L.CRS.EPSG4326` has 2 x 1 tiles at zoom 0, like `WorldCRS84Quad`. Vector tiles are rendered with the [Leaflet.VectorGrid](https://github.com/Leaflet/Leaflet.VectorGrid) plugin.
+
+```javascript title="map.js"
+import L from 'leaflet';
+import 'leaflet.vectorgrid';
+
+const SERVICE_URL = '<VECTOR_TILES_SERVICE_URL>';
+const TOKEN = '<TOKEN>';
+const COLLECTION_ID = 'buildings';
+
+// Step 3 - the layer's capabilities
+const tileSet = await (
+  await fetch(`${SERVICE_URL}/collections/${COLLECTION_ID}/tiles/WorldCRS84Quad?f=json&token=${encodeURIComponent(TOKEN)}`)
+).json();
+
+// {tileMatrix}/{tileRow}/{tileCol} -> {z}/{y}/{x}
+const item = tileSet.links.find((l) => l.rel === 'item' && l.templated);
+const template = item.href.replace('{tileMatrix}', '{z}').replace('{tileRow}', '{y}').replace('{tileCol}', '{x}');
+const url = `${template}${template.includes('?') ? '&' : '?'}token=${encodeURIComponent(TOKEN)}`;
+
+const zooms = tileSet.tileMatrixSetLimits.map((l) => Number(l.tileMatrix));
+const [west, south] = tileSet.boundingBox.lowerLeft;
+const [east, north] = tileSet.boundingBox.upperRight;
+
+const map = L.map('map', { crs: L.CRS.EPSG4326 }).setView([32.08, 34.78], Math.min(...zooms));
+
+L.vectorGrid
+  .protobuf(url, {
+    bounds: L.latLngBounds([south, west], [north, east]),
+    minZoom: Math.min(...zooms),
+    maxNativeZoom: Math.max(...zooms), // overzoom the last level
+    vectorTileLayerStyles: {
+      // key = MVT layer id from tileSet.layers
+      buildings: { fill: true, fillColor: '#4285f4', fillOpacity: 0.4, color: '#1a73e8', weight: 1 },
+    },
+  })
+  .addTo(map);
+```
+
+</TabItem>
+<TabItem value="maplibre" label="MapLibre GL JS (v6.15+)">
+
+:::caution Experimental
+Since [v6.15.0](https://github.com/maplibre/maplibre-gl-js/releases/tag/v6.15.0), MapLibre GL JS can render tiles cut in a custom tile matrix set with `addProjection`. The API is marked **experimental** and may change in later versions.
+:::
+
+MapLibre needs a single square tile at zoom 0, while `WorldCRS84Quad` has 2 x 1 tiles. The example declares a 360° x 360° square grid instead: its zoom `z + 1` has exactly the tiles of `WorldCRS84Quad` zoom `z` (same rows and columns), so a custom protocol subtracts 1 from the zoom when it requests a tile. The protocol also sends the token in the `x-api-key` header.
+
+```javascript title="map.js"
+import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+
+const SERVICE_URL = '<VECTOR_TILES_SERVICE_URL>';
+const TOKEN = '<TOKEN>';
+const COLLECTION_ID = 'buildings';
+
+// Step 3 - the layer's capabilities
+const tileSet = await (
+  await fetch(`${SERVICE_URL}/collections/${COLLECTION_ID}/tiles/WorldCRS84Quad?f=json`, { headers: { 'x-api-key': TOKEN } })
+).json();
+const template = tileSet.links.find((l) => l.rel === 'item' && l.templated).href;
+const zooms = tileSet.tileMatrixSetLimits.map((l) => Number(l.tileMatrix));
+const minZoom = Math.min(...zooms);
+const maxZoom = Math.max(...zooms);
+
+// Longitude / latitude used as is (Plate Carrée), on a 360 x 360 degrees square grid with its top-left corner at (-180, 90).
+// Zoom z + 1 of this grid = WorldCRS84Quad zoom z, with the same tile rows and columns.
+maplibregl.addProjection({
+  name: 'OGC:WorldCRS84Quad', // the name must contain a colon
+  projection: {
+    forward: ([lng, lat]) => [lng, lat],
+    inverse: ([x, y]) => [x, y],
+  },
+  tileMatrixSet: { origin: [-180, 90], extentAtZoom0: 360 },
+});
+
+// wcq://{z}/{y}/{x} -> WorldCRS84Quad tile at zoom z - 1
+maplibregl.addProtocol('wcq', async (params, abortController) => {
+  const [z, y, x] = params.url.replace('wcq://', '').split('/').map(Number);
+  const url = template
+    .replace('{tileMatrix}', String(z - 1))
+    .replace('{tileRow}', String(y))
+    .replace('{tileCol}', String(x));
+  const res = await fetch(url, { headers: { 'x-api-key': TOKEN }, signal: abortController.signal });
+  if (res.status === 204) return { data: new ArrayBuffer(0) }; // empty tile
+  if (!res.ok) throw new Error(`Tile request failed: ${res.status}`);
+  return { data: await res.arrayBuffer() };
+});
+
+const map = new maplibregl.Map({
+  container: 'map',
+  center: [34.78, 32.08],
+  zoom: minZoom + 1,
+  style: {
+    version: 8,
+    projection: { type: 'OGC:WorldCRS84Quad' },
+    sources: {
+      [COLLECTION_ID]: {
+        type: 'vector',
+        tiles: ['wcq://{z}/{y}/{x}'],
+        minzoom: minZoom + 1, // shifted by one, see above
+        maxzoom: maxZoom + 1, // over it, the last level is overzoomed
+        bounds: [-180, -90, 180, 90], // the lower half of the square grid has no tiles
+      },
+    },
+    layers: [
+      {
+        id: 'buildings-fill',
+        type: 'fill',
+        source: COLLECTION_ID,
+        'source-layer': 'buildings', // MVT layer id from tileSet.layers
+        paint: { 'fill-color': '#4285f4', 'fill-opacity': 0.4, 'fill-outline-color': '#1a73e8' },
+      },
+    ],
+  },
+});
+```
+
+Map zoom levels are shifted by one too: remember it when you set `minzoom` / `maxzoom` on style layers or use zoom expressions. A map in a custom projection doesn't render world copies, and GeoJSON sources need the `definition` property of `addProjection` (see the MapLibre documentation).
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+Fetch and decode tiles on the server side with [`requests`](https://pypi.org/project/requests/) and [`mapbox-vector-tile`](https://pypi.org/project/mapbox-vector-tile/).
+
+```python title="vector_tiles.py"
+import math
+import requests
+import mapbox_vector_tile
+
+SERVICE_URL = "<VECTOR_TILES_SERVICE_URL>"
+TOKEN = "<TOKEN>"
+TMS_ID = "WorldCRS84Quad"
+
+session = requests.Session()
+session.headers["x-api-key"] = TOKEN
+
+
+def get_tileset(collection_id: str) -> dict:
+    """Step 3 - the layer's capabilities."""
+    res = session.get(
+        f"{SERVICE_URL}/collections/{collection_id}/tiles/{TMS_ID}",
+        headers={"Accept": "application/json"},
+    )
+    res.raise_for_status()
+    return res.json()
+
+
+def lon_lat_to_tile(lon: float, lat: float, z: int) -> tuple[int, int]:
+    """WorldCRS84Quad: 2 x 1 tiles at zoom 0, origin at (-180, 90). Returns (row, col)."""
+    tile_size_deg = 180 / 2**z
+    row = min(math.floor((90 - lat) / tile_size_deg), 2**z - 1)
+    col = min(math.floor((lon + 180) / tile_size_deg), 2 ** (z + 1) - 1)
+    return row, col
+
+
+def get_tile(tileset: dict, z: int, row: int, col: int) -> dict | None:
+    """Step 4 - request and decode a tile. Returns None when there is no data."""
+    limits = next((lim for lim in tileset.get("tileMatrixSetLimits", []) if lim["tileMatrix"] == str(z)), None)
+    if limits is None or not (
+        limits["minTileRow"] <= row <= limits["maxTileRow"] and limits["minTileCol"] <= col <= limits["maxTileCol"]
+    ):
+        return None
+
+    template = next(link["href"] for link in tileset["links"] if link["rel"] == "item" and link.get("templated"))
+    url = template.format(tileMatrix=z, tileRow=row, tileCol=col)
+
+    res = session.get(url, headers={"Accept": "application/vnd.mapbox-vector-tile"})
+    if res.status_code == 204:
+        return None
+    res.raise_for_status()
+    return mapbox_vector_tile.decode(res.content)
+
+
+tileset = get_tileset("buildings")
+row, col = lon_lat_to_tile(34.7818, 32.0853, 14)
+tile = get_tile(tileset, 14, row, col)
+for feature in (tile or {}).get("buildings", {}).get("features", []):
+    print(feature["properties"])
+```
+
+:::note
+Decoded geometries are in tile pixel coordinates (`0` to the tile `extent`, usually `4096`), not longitude / latitude. To convert, use the tile's bounding box: `lon = minLon + x / extent * tileSizeDeg`, `lat = maxLat - y / extent * tileSizeDeg` (`mapbox_vector_tile.decode` flips `y` by default, pass `default_options={"y_coord_down": True}` to keep it top-down).
+:::
+
+</TabItem>
+</Tabs>
+
+### Client support
+
+| Client | WorldCRS84Quad vector tiles |
+|-|-|
+| OpenLayers | ✅ Supported, with an `EPSG:4326` view and a matching tile grid |
+| Leaflet | ✅ Supported, with `L.CRS.EPSG4326` and Leaflet.VectorGrid |
+| MapLibre GL JS v6.15+ | 🧪 Experimental, with a custom projection (`addProjection`), see the MapLibre tab above |
+| MapLibre GL JS before v6.15 / Mapbox GL JS | ❌ Render vector tiles only in Web Mercator |
+| CesiumJS | ⚠️ No built-in MVT support, requires a third-party plugin that accepts a geographic tiling scheme |
