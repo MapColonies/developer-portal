@@ -7,7 +7,7 @@ import { after, describe, it } from 'node:test';
 import type { LoadContext, Plugin } from '@docusaurus/types';
 import { assembleCorpus, canonicalJson, computeVersion } from './corpus';
 import { extractSections } from './html';
-import azimuthCorpusPlugin, { CORPUS_FILE_NAME } from './index';
+import azimuthCorpusPlugin, { CORPUS_FILE_NAME, findMissingContent, type RequiredContent } from './index';
 import { loadOpenApiSpecs, REDOC_PLUGIN_NAME } from './openapi';
 import { normalizePath, stripBaseUrl } from './paths';
 import type { AzimuthCorpus, CorpusPage } from './types';
@@ -228,7 +228,7 @@ describe('loadOpenApiSpecs', () => {
 describe('postBuild', () => {
   const doc = (permalink: string, extra: Record<string, unknown> = {}) => ({ title: 'Title', permalink, frontMatter: {}, ...extra });
 
-  async function build(docs: ReturnType<typeof doc>[]): Promise<AzimuthCorpus> {
+  async function build(docs: ReturnType<typeof doc>[], requiredContent: RequiredContent[] = []): Promise<AzimuthCorpus> {
     const site = tempSite();
     const outDir = path.join(site, 'build');
     writeFile(site, 'static/openapi/elevation-openapi.yaml', SPEC_YAML);
@@ -243,7 +243,7 @@ describe('postBuild', () => {
         { name: REDOC_PLUGIN_NAME, options: { spec: 'static/openapi/elevation-openapi.yaml', route: '/docs/dem/api' } },
       ],
     } as unknown as Parameters<NonNullable<Plugin['postBuild']>>[0];
-    await azimuthCorpusPlugin({} as LoadContext).postBuild!(props);
+    await azimuthCorpusPlugin({} as LoadContext, { requiredContent }).postBuild!(props);
     return JSON.parse(fs.readFileSync(path.join(outDir, CORPUS_FILE_NAME), 'utf8')) as AzimuthCorpus;
   }
 
@@ -263,5 +263,39 @@ describe('postBuild', () => {
 
   it('fails when a listed doc has no built HTML', async () => {
     await assert.rejects(build([doc('/developer-portal/docs/missing')]), /no built HTML for \/developer-portal\/docs\/missing/);
+  });
+
+  it('fails when known content is missing from the corpus', async () => {
+    await build([doc('/developer-portal/docs/a/')], [{ path: '/docs/a', text: 'Page A' }]);
+    await assert.rejects(build([doc('/developer-portal/docs/a/')], [{ path: '/docs/a', text: 'Page B' }]), /known content is missing from the corpus: "Page B" on \/docs\/a/);
+  });
+});
+
+describe('findMissingContent', () => {
+  const corpus = assembleCorpus(
+    [
+      {
+        path: '/docs/a',
+        title: 'A',
+        sections: [{ headingPath: [], blocks: [{ type: 'text', text: 'visible' }, { type: 'code', language: 'xml', code: '<all/>', tabs: ['Fetch All'] }] }],
+      },
+    ],
+    [],
+    new Date(),
+  );
+
+  it('finds text and code, inside the named tab when one is given', () => {
+    assert.deepEqual(findMissingContent(corpus, [{ path: '/docs/a', text: 'visible' }, { path: '/docs/a', tab: 'Fetch All', text: '<all/>' }]), []);
+  });
+
+  it('reports content on a missing page, outside the named tab, or absent', () => {
+    assert.deepEqual(
+      findMissingContent(corpus, [
+        { path: '/docs/b', text: 'visible' },
+        { path: '/docs/a', tab: 'Fetch All', text: 'visible' },
+        { path: '/docs/a', text: 'gone' },
+      ]),
+      ['"visible" on /docs/b', '"visible" on /docs/a in tab "Fetch All"', '"gone" on /docs/a'],
+    );
   });
 });
