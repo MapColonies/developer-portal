@@ -50,8 +50,6 @@ export function extractSections(html: string, options: ExtractOptions): CorpusSe
   return buildSections(renderFlow(article.get(0)!.children, ctx));
 }
 
-// ---------------------------------------------------------------- sections
-
 function buildSections(items: Item[]): CorpusSection[] {
   const sections: CorpusSection[] = [];
   const stack: { level: number; text: string }[] = [];
@@ -107,8 +105,6 @@ function sameTabs(a: string[] | undefined, b: string[]): boolean {
   const left = a ?? [];
   return left.length === b.length && left.every((tab, i) => tab === b[i]);
 }
-
-// ---------------------------------------------------------------- block level
 
 /** Renders a node's children: inline runs become paragraphs, block elements become items. */
 function renderFlow(nodes: readonly AnyNode[], ctx: Ctx): Item[] {
@@ -181,7 +177,6 @@ function renderBlock(el: Element, ctx: Ctx): Item[] {
     case 'hr':
       return [{ kind: 'text', md: '---', tabs: ctx.tabs }];
     default:
-      // p, div, figure, section, ...: a plain container, its children carry the content
       return renderFlow(el.children, ctx);
   }
 }
@@ -375,8 +370,6 @@ function prefixFirstText(items: Item[], prefix: string, ctx: Ctx): Item[] {
   }
   return [{ kind: 'text', md: prefix.trimEnd(), tabs: ctx.tabs }, ...items];
 }
-
-// ---------------------------------------------------------------- inline
 
 interface InlineMode {
   /** Headings: text only, no emphasis or links. */
