@@ -1,10 +1,16 @@
 // Run with `npm test`. Uses the node:test runner; jiti (already a Docusaurus dependency) compiles the TypeScript.
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, describe, it } from 'node:test';
+import type { LoadContext, Plugin } from '@docusaurus/types';
 import { assembleCorpus, canonicalJson, computeVersion } from './corpus';
 import { extractSections } from './html';
+import azimuthCorpusPlugin, { CORPUS_FILE_NAME } from './index';
+import { loadOpenApiSpecs, REDOC_PLUGIN_NAME } from './openapi';
 import { normalizePath, stripBaseUrl } from './paths';
-import type { CorpusPage } from './types';
+import type { AzimuthCorpus, CorpusPage } from './types';
 
 const options = { baseUrl: '/developer-portal/', siteUrl: 'https://mapcolonies.github.io', title: 'Title' };
 
@@ -166,5 +172,96 @@ describe('corpus version', () => {
 
   it('serializes canonically', () => {
     assert.equal(canonicalJson({ b: [{ d: 1, c: 2 }], a: null }), '{"a":null,"b":[{"c":2,"d":1}]}');
+  });
+});
+
+function tempSite(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'azimuth-corpus-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function writeFile(root: string, relative: string, content: string): void {
+  const file = path.join(root, relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+}
+
+const SPEC_YAML = 'openapi: 3.0.0\ninfo:\n  title: Elevation API\n  version: 1.0.0\npaths: {}\n';
+const redoc = (spec: unknown, route: unknown = '/developer-portal/docs/dem/api') => ({ name: REDOC_PLUGIN_NAME, options: { spec, route } });
+
+describe('loadOpenApiSpecs', () => {
+  it('maps a spec under a static directory to its served path and strips the baseUrl from the route', () => {
+    const site = tempSite();
+    writeFile(site, 'static/openapi/dem/elevation-openapi.yaml', SPEC_YAML);
+    const specs = loadOpenApiSpecs([redoc('static/openapi/dem/elevation-openapi.yaml'), { name: 'other-plugin', options: {} }], site, ['static'], '/developer-portal/');
+    assert.deepEqual(specs, [
+      {
+        id: 'elevation-openapi',
+        title: 'Elevation API',
+        path: '/docs/dem/api',
+        specFile: '/openapi/dem/elevation-openapi.yaml',
+        spec: { openapi: '3.0.0', info: { title: 'Elevation API', version: '1.0.0' }, paths: {} },
+      },
+    ]);
+  });
+
+  it('rejects a remote spec, a duplicate id, a spec outside the static directories and an entry without spec or route', () => {
+    const site = tempSite();
+    writeFile(site, 'static/a/spec.yaml', SPEC_YAML);
+    writeFile(site, 'static/b/spec.yaml', SPEC_YAML);
+    writeFile(site, 'specs/outside.yaml', SPEC_YAML);
+    const load = (plugins: ReturnType<typeof redoc>[]) => () => loadOpenApiSpecs(plugins, site, ['static'], '/developer-portal/');
+    assert.throws(load([redoc('https://example.com/spec.yaml')]), /remote OpenAPI spec/);
+    assert.throws(load([redoc('static/a/spec.yaml'), redoc('static/b/spec.yaml')]), /share the id "spec"/);
+    assert.throws(load([redoc('specs/outside.yaml')]), /not inside a static directory/);
+    assert.throws(load([redoc(undefined)]), /without a string "spec" and "route"/);
+  });
+
+  it('rejects a file without info.title', () => {
+    const site = tempSite();
+    writeFile(site, 'static/no-title.yaml', 'openapi: 3.0.0\ninfo: {}\n');
+    assert.throws(() => loadOpenApiSpecs([redoc('static/no-title.yaml')], site, ['static'], '/'), /has no info.title/);
+  });
+});
+
+describe('postBuild', () => {
+  const doc = (permalink: string, extra: Record<string, unknown> = {}) => ({ title: 'Title', permalink, frontMatter: {}, ...extra });
+
+  async function build(docs: ReturnType<typeof doc>[]): Promise<AzimuthCorpus> {
+    const site = tempSite();
+    const outDir = path.join(site, 'build');
+    writeFile(site, 'static/openapi/elevation-openapi.yaml', SPEC_YAML);
+    writeFile(outDir, 'docs/a/index.html', article('<p>Page A</p>'));
+    const props = {
+      outDir,
+      siteDir: site,
+      baseUrl: '/developer-portal/',
+      siteConfig: { url: 'https://mapcolonies.github.io', staticDirectories: ['static'] },
+      plugins: [
+        { name: 'docusaurus-plugin-content-docs', content: { loadedVersions: [{ docs }] } },
+        { name: REDOC_PLUGIN_NAME, options: { spec: 'static/openapi/elevation-openapi.yaml', route: '/docs/dem/api' } },
+      ],
+    } as unknown as Parameters<NonNullable<Plugin['postBuild']>>[0];
+    await azimuthCorpusPlugin({} as LoadContext).postBuild!(props);
+    return JSON.parse(fs.readFileSync(path.join(outDir, CORPUS_FILE_NAME), 'utf8')) as AzimuthCorpus;
+  }
+
+  it('writes the listed pages with their description and the OpenAPI specs, skipping draft and unlisted docs', async () => {
+    const corpus = await build([
+      doc('/developer-portal/docs/a/', { frontMatter: { description: '  About A  ' } }),
+      doc('/developer-portal/docs/draft', { draft: true }),
+      doc('/developer-portal/docs/unlisted', { unlisted: true }),
+    ]);
+    assert.equal(corpus.schemaVersion, 1);
+    assert.deepEqual(corpus.pages, [{ path: '/docs/a', title: 'Title', description: 'About A', sections: [{ headingPath: [], blocks: [{ type: 'text', text: 'Page A' }] }] }]);
+    assert.deepEqual(
+      corpus.openapi.map(({ id, path: route, specFile }) => ({ id, path: route, specFile })),
+      [{ id: 'elevation-openapi', path: '/docs/dem/api', specFile: '/openapi/elevation-openapi.yaml' }],
+    );
+  });
+
+  it('fails when a listed doc has no built HTML', async () => {
+    await assert.rejects(build([doc('/developer-portal/docs/missing')]), /no built HTML for \/developer-portal\/docs\/missing/);
   });
 });
