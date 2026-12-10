@@ -1,9 +1,6 @@
-// @ts-check
-// Note: type annotations allow type checking and IDEs autocompletion
-
 import {themes as prismThemes} from 'prism-react-renderer';
 import type { Config, ReportingSeverity } from '@docusaurus/types';
-import type { Option, ThemeConfig } from '@docusaurus/preset-classic';
+import type * as Preset from '@docusaurus/preset-classic';
 import type { PresetEntry } from 'redocusaurus';
 
 const config: Config = {
@@ -39,7 +36,6 @@ const config: Config = {
   presets: [
     [
       'classic',
-      /** @type {import('@docusaurus/preset-classic').Options} */
       ({
         docs: {
           sidebarPath: require.resolve('./sidebars.js'),
@@ -98,7 +94,6 @@ const config: Config = {
     ] satisfies PresetEntry,
   ],
   themeConfig:
-    /** @type {import('@docusaurus/preset-classic').ThemeConfig} */
     ({
       // Replace with your project's social card
       image: 'img/docusaurus-social-card.jpg',
@@ -191,13 +186,13 @@ const config: Config = {
       mermaid: {
         theme: { light: 'neutral', dark: 'forest' },
       },
-    }),
+    }) satisfies Preset.ThemeConfig,
     markdown: {
       mermaid: true
     },
     plugins: [
       [require.resolve('docusaurus-lunr-search'), {}],
     ],
-} satisfies Preset.ThemeConfig;
+};
 
 export default config;
