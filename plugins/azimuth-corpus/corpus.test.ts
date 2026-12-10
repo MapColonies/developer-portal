@@ -125,6 +125,11 @@ describe('paths', () => {
     assert.equal(stripBaseUrl('https://mapcolonies.github.io/developer-portal/docs/a?b=1', '/developer-portal/', 'https://mapcolonies.github.io'), '/docs/a?b=1');
     assert.equal(stripBaseUrl('/developer-portal-other/x', '/developer-portal/'), '/developer-portal-other/x');
     assert.equal(stripBaseUrl('/docs/a', '/'), '/docs/a');
+    assert.equal(stripBaseUrl('https://mapcolonies.github.io/docs/a', '/', 'https://mapcolonies.github.io'), '/docs/a');
+  });
+
+  it('leaves a link to another path on the same host unchanged', () => {
+    assert.equal(stripBaseUrl('https://mapcolonies.github.io/other-repo/x', '/developer-portal/', 'https://mapcolonies.github.io'), 'https://mapcolonies.github.io/other-repo/x');
   });
 
   it('normalizes routes', () => {

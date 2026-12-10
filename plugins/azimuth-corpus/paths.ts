@@ -24,7 +24,7 @@ export function stripBaseUrl(href: string, baseUrl: string, siteUrl = ''): strin
     rest = rest.slice(base.length);
     return rest.startsWith('/') ? rest : `/${rest}`;
   }
-  return rest;
+  return base === '' ? rest : href;
 }
 
 /** True when `value` is `prefix` or continues it with `/`, `?` or `#` (so `/developer-portal-x` does not match `/developer-portal`). */
