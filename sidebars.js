@@ -29,7 +29,17 @@ const sidebars = {
             {
               type: 'doc',
               label: 'Raster',
-              id: 'MapColonies/Raster/Guides/raster-getting-started'
+              id: 'MapColonies/Raster/raster-getting-started'
+            },
+            {
+              type: 'doc',
+              label: 'Find Raster Layers',
+              id: 'MapColonies/Raster/Guides/raster-find-layers'
+            },
+            {
+              type: 'doc',
+              label: 'Configure a Raster Layer',
+              id: 'MapColonies/Raster/Guides/raster-configure-layer'
             },
             {
               type: 'doc',
