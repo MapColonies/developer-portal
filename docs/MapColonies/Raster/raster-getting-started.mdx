@@ -136,8 +136,8 @@ The response holds one `mc:MCRasterRecord` with the layer's metadata. Trimmed to
   <mc:productType>OrthophotoBest</mc:productType>
   <mc:productName>אורתופוטו מתעדכן</mc:productName>
   <mc:productBBox>-180,-90,180,90</mc:productBBox>
-  <mc:links scheme="WMTS" name="ORTHOPHOTO_MOSAIC_BASE" description="">[RASTER_SERVING_SERVICE_URL]/wmts/1.0.0/WMTSCapabilities.xml</mc:links>
-  <mc:links scheme="WMTS_KVP" name="ORTHOPHOTO_MOSAIC_BASE" description="">[RASTER_SERVING_SERVICE_URL]/service?REQUEST=GetCapabilities&amp;SERVICE=WMTS</mc:links>
+  <mc:links scheme="WMTS" name="ORTHOPHOTO_MOSAIC_BASE-OrthophotoBest" description="">[RASTER_SERVING_SERVICE_URL]/wmts/1.0.0/WMTSCapabilities.xml</mc:links>
+  <mc:links scheme="WMTS_KVP" name="ORTHOPHOTO_MOSAIC_BASE-OrthophotoBest" description="">[RASTER_SERVING_SERVICE_URL]/service?REQUEST=GetCapabilities&amp;SERVICE=WMTS</mc:links>
   <!-- more fields and links -->
 </mc:MCRasterRecord>
 ```
@@ -316,7 +316,7 @@ async function main() {
 
   // Leaflet has no WMTS support of its own, so turn the WMTS URL template
   // into a Leaflet one: {z} is the zoom level, {x} the column and {y} the row.
-  // This works because our TileMatrix identifiers are the zoom level numbers.
+  // Our identifiers are zero-padded (02), but the service also accepts 2.
   const tileUrl = rasterLayer.urlTemplate
     .replace('{TileMatrixSet}', rasterLayer.tileMatrixSet)
     .replace('{TileMatrix}', '{z}')
@@ -344,6 +344,7 @@ Run your app. The map opens zoomed to the layer's extent and fills with orthopho
 If the map stays empty:
 
 - **HTTP 401 or 403** in the **Network** tab of your browser's developer tools (press F12): the token is missing, expired or lacks permission for this service. See [Authentication](/docs/MapColonies/authentication).
+- **Zoomed far out and see nothing:** some layers have no tiles at the lowest zoom levels. Zoom in.
 - **"No raster layer found"**: check the `productId` and `productType` against the catalog application.
 - **The requests are blocked by CORS:** your app's address must be allowed to call our services from the browser. Ask us to allow it.
 - **Tiles load but appear in the wrong place, or the map zooms to the wrong area:** check that the map uses EPSG:4326 and that the extent is in `minLon,minLat,maxLon,maxLat` order. See [coordinates and axis order](/docs/MapColonies/Raster/raster-concepts#axis-order).

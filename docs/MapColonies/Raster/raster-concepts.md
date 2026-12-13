@@ -48,7 +48,7 @@ WMTS is our recommended protocol for raster layers. For when to use which WMTS l
 
 ## The layer identifier {#layer-identifier}
 
-The map service names each layer with a **layer identifier**. It is the value of the `name` attribute on the record's `mc:links` elements, and it matches the layer's `<ows:Identifier>` in the WMTS GetCapabilities document. Map libraries ask for it as `layer`.
+The map service names each layer with a **layer identifier**. It is the value of the `name` attribute on the record's `mc:links` elements (for example `bluemarble-1-2-Orthophoto`), and it matches the layer's `<ows:Identifier>` in the WMTS GetCapabilities document. Map libraries ask for it as `layer`.
 
 How to read it is shown in [Getting started, Step 3](/docs/MapColonies/Raster/Guides/raster-getting-started#step-3).
 
@@ -66,4 +66,4 @@ All raster coordinates are WGS 84 longitude and latitude in degrees (EPSG:4326),
 
 ## Tile grid {#tile-grid}
 
-Raster tiles use a geographic tile grid (`InspireCRS84Quad`) with two 256×256 tiles at zoom level 0, one for each half of the world. Map libraries default to Web Mercator with one tile at zoom level 0, so configure them for EPSG:4326 as Getting started shows. The zoom levels and their resolutions are in the [tiling scheme table](/docs/MapColonies/Raster/overview#raster-tiling-scheme-in-detail).
+Raster tiles use a geographic tile grid (InspireCRS84Quad, named `WorldCRS84` in GetCapabilities) with two 256×256 tiles at zoom level 0, one for each half of the world. Its `TileMatrix` identifiers are zero-padded zoom levels (`00`, `01`, `02` and so on). Map libraries default to Web Mercator with one tile at zoom level 0, so configure them for EPSG:4326 as Getting started shows. The zoom levels and their resolutions are in the [tiling scheme table](/docs/MapColonies/Raster/overview#raster-tiling-scheme-in-detail).
