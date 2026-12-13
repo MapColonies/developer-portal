@@ -22,7 +22,7 @@ By the end you will know the flow every raster integration uses: **find the laye
 
 ```mermaid
 flowchart LR
-    T[Your token] --> S1
+    T[A token] --> S1
     S1[Step 1<br/>Find the layer<br/>in the catalog] -- record --> S2[Step 2<br/>Read its extent]
     S1 -- record --> S3[Step 3<br/>Read its WMTS settings]
     S2 -- extent --> S4[Step 4<br/>Show it on a map]
@@ -37,14 +37,14 @@ If you only need to browse layers or read their metadata (product ID, region, re
 
 You could copy a tile URL once and hardcode it. Don't: we can change layers, links and metadata at any time, and add or remove products. The [catalog](/docs/MapColonies/Raster/services/catalog/raster-catalog-service) is the source of truth for what exists right now and where to get it. That is why our [obligations](/docs/MapColonies/obligations) require applications to query the catalog at startup and take every link from it. The only values your application should hold are the IDs of the layers you want, kept as configuration.
 
-For the background on product types, layer identifiers and coordinates, see [Raster concepts](/docs/MapColonies/Raster/raster-concepts).
+For the background on product types, layer identifiers and coordinates, see [Raster concepts](/docs/MapColonies/Raster/raster-concepts). For general GIS and OGC terms, see [Terms & Abbreviations](/docs/KnowledgeBase/terms).
 
 ## Before you begin {#before-you-begin}
 
 You need:
 
-- **A token.** Every request to our services needs one. Ask us for your token, and tell us you need access to the raster catalog and map services. For how tokens work, see [Authentication](/docs/MapColonies/authentication).
-- **The raster catalog URL.** It replaces `<RASTER_CATALOG_SERVICE_URL>` below. You get it together with your token. You don't need any other URL: the catalog gives you the rest.
+- **A token.** Every request to our services needs one. Ask us for a token, and tell us you need access to the raster catalog and map services. For how tokens work, see [Authentication](/docs/MapColonies/authentication).
+- **The raster catalog URL.** It replaces `<RASTER_CATALOG_SERVICE_URL>` below. You get it together with the token. You don't need any other URL: the catalog gives you the rest.
 - **The layer you want to show,** identified by its `productId` and `productType`. You can copy both from the catalog application. This tutorial uses the orthophoto mosaic `ORTHOPHOTO_MOSAIC_BASE` / `OrthophotoBest`.
 - **A JavaScript project with a bundler** (Vite, webpack or similar) and one map library installed from npm: `cesium`, `ol` or `leaflet@1` (the Leaflet example uses the Leaflet 1.x API). Not sure which library fits? See [Map viewers](/docs/KnowledgeBase/MapViewers/map-viewers-overview).
 
@@ -183,6 +183,8 @@ export function getWmtsLink(record) {
 Take the layer identifier from the link's `name` attribute. Don't build it from `productId` or other fields.
 :::
 
+Some map libraries can read a GetCapabilities document themselves. OpenLayers, for example, only needs the document and the layer identifier, and works out the style, format, tile grid and tile URL on its own. Others, such as Cesium and Leaflet, need you to pass each setting. The function below reads them for any library; the OpenLayers example in Step 4 just uses the raw document it returns.
+
 **Read the layer's settings from GetCapabilities.** The document lists **all** layers the service offers, so find the `<Layer>` whose own `<ows:Identifier>` equals the layer identifier, and read its settings:
 
 ```javascript title="raster-layer.js"
@@ -227,7 +229,7 @@ export async function loadRasterLayer() {
 }
 ```
 
-Other ways to read the capabilities (the `WMTS_KVP` link, building tile URLs without `ResourceURL`) are in [Configure a raster layer from WMTS capabilities](/docs/MapColonies/Raster/Guides/raster-configure-layer).
+Other ways to read the capabilities (the `WMTS_KVP` link, building tile URLs without `ResourceURL`) are in [Other ways to configure a raster layer](/docs/MapColonies/Raster/Guides/raster-configure-layer).
 
 ## Step 4: Show the layer on a map {#step-4}
 
@@ -349,7 +351,7 @@ Run your app. The map opens zoomed to the layer's extent and fills with orthopho
 
 If the map stays empty:
 
-- **HTTP 401 or 403** in your browser's network tab: the token is missing, expired or lacks permission for this service. See [Authentication](/docs/MapColonies/authentication).
+- **HTTP 401 or 403** in the **Network** tab of your browser's developer tools (press F12): the token is missing, expired or lacks permission for this service. See [Authentication](/docs/MapColonies/authentication).
 - **"No raster layer found"**: check the `productId` and `productType` against the catalog application.
 - **The requests are blocked by CORS:** your app's address must be allowed to call our services from the browser. Ask us to allow it.
 - **Tiles load but appear in the wrong place, or the map zooms to the wrong area:** check that the map uses EPSG:4326 and that the extent is in `minLon,minLat,maxLon,maxLat` order. See [coordinates and axis order](/docs/MapColonies/Raster/raster-concepts#axis-order).
@@ -359,7 +361,7 @@ If the map stays empty:
 You found a layer through the catalog, read its extent and WMTS settings, and showed it on a map. Every raster integration builds on this flow. From here:
 
 - **Choose more layers:** list and filter the catalog, and show layer details to your users, in [Find raster layers in the catalog](/docs/MapColonies/Raster/Guides/raster-find-layers).
-- **Change how the layer is configured:** use KVP capabilities, the exact footprint or a token header, in [Configure a raster layer from WMTS capabilities](/docs/MapColonies/Raster/Guides/raster-configure-layer).
+- **Change how the layer is configured:** use KVP capabilities, the exact footprint or a token header, in [Other ways to configure a raster layer](/docs/MapColonies/Raster/Guides/raster-configure-layer).
 - **Understand the data:** product types, layer identifiers and coordinates, in [Raster concepts](/docs/MapColonies/Raster/raster-concepts).
 - **Take data offline:** export an area as a GeoPackage with the [Export guide](/docs/MapColonies/Raster/Guides/raster-export-guide).
 - **See what a layer is made of:** search the source polygons of a layer and their metadata with [Layer parts](/docs/MapColonies/Raster/services/LayerParts/layer-parts).

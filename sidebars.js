@@ -28,18 +28,8 @@ const sidebars = {
           items: [
             {
               type: 'doc',
-              label: 'Raster',
+              label: 'Getting Started',
               id: 'MapColonies/Raster/raster-getting-started'
-            },
-            {
-              type: 'doc',
-              label: 'Find Raster Layers',
-              id: 'MapColonies/Raster/Guides/raster-find-layers'
-            },
-            {
-              type: 'doc',
-              label: 'Configure a Raster Layer',
-              id: 'MapColonies/Raster/Guides/raster-configure-layer'
             },
             {
               type: 'doc',

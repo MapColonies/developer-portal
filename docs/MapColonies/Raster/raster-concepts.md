@@ -15,6 +15,8 @@ tags:
 
 This page explains the ideas behind the raster services: what kinds of products exist, how a catalog record leads you to the map service, and how coordinates are written. To put them to use, follow [Getting started](/docs/MapColonies/Raster/Guides/raster-getting-started).
 
+This page covers what is specific to MapColonies raster. For general terms such as orthophoto, EPSG, WMTS and CSW, see [Terms & Abbreviations](/docs/KnowledgeBase/terms).
+
 ## Why the catalog comes first {#why-the-catalog}
 
 The raster [catalog](/docs/MapColonies/Raster/services/catalog/raster-catalog-service) lists every raster product we serve right now, with its metadata and the links to the services that serve it. Products are added, updated and removed, and links can change at any time. So your application asks the catalog at startup, takes every link from the response, and holds only the IDs of the layers it wants, as configuration. These rules are part of our [obligations](/docs/MapColonies/obligations).
@@ -42,7 +44,7 @@ Each record has several `mc:links` elements. The `scheme` attribute says what a 
 | `WMS` | WMS GetCapabilities |
 | `WMS_BASE` | Base URL of the WMS service |
 
-WMTS is our recommended protocol for raster layers. For when to use which WMTS link, see [Configure a raster layer from WMTS capabilities](/docs/MapColonies/Raster/Guides/raster-configure-layer#capabilities-link).
+WMTS is our recommended protocol for raster layers. For when to use which WMTS link, see [Other ways to configure a raster layer](/docs/MapColonies/Raster/Guides/raster-configure-layer#capabilities-link).
 
 ## The layer identifier {#layer-identifier}
 
