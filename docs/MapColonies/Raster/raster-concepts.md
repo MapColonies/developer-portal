@@ -28,7 +28,7 @@ A raster product is identified by two fields together: `mc:productId` and `mc:pr
 As the [overview](/docs/MapColonies/Raster/overview) explains, a **discrete layer** covers one geographic region at one resolution, and a **best mosaic** fuses many discrete layers into one continuous map. The product type tells you which you have:
 
 - Types ending in `Best` (`OrthophotoBest`, `RasterMapBest`, `RasterAidBest`, `RasterVectorBest`) are best mosaics. They are what you usually want as a basemap, because they give the most complete coverage.
-- The other types (for example `Orthophoto`, `OrthophotoHistory`, `RasterMap`) are discrete layers. Use them when you need one specific product.
+- The other types (for example `Orthophoto`, `RasterMap`) are discrete layers. Use them when you need one specific product.
 
 The full list of valid values is in the [raster catalog profile](/docs/MapColonies/Raster/services/catalog/raster-catalog-profile-v1).
 
