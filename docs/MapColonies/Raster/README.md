@@ -2,7 +2,6 @@
 id: raster-overview
 slug: overview
 title: Raster
-sidebar_label: Overview
 sidebar_position: 2
 tags:
  - raster
