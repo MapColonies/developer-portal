@@ -16,9 +16,9 @@ tags:
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 
-In this tutorial you build a web map that shows a MapColonies raster layer (an orthophoto mosaic), zoomed to where the layer has data. You write one small JavaScript module that finds the layer in the catalog and reads everything the map needs from our services. You then plug that module into Cesium, OpenLayers or Leaflet.
+In this tutorial you build a web map that shows a MapColonies orthophoto layer, zoomed to where it has data. You write one small JavaScript module that gets everything the map needs from our services, then plug it into Cesium, OpenLayers or Leaflet.
 
-By the end you will know the flow every raster integration uses: **find the layer in the catalog → read its extent → read its WMTS settings → show it on a map**.
+By the end you will know the flow every raster integration uses: **find the layer in the catalog → read its extent → read its WMTS settings → show it on a map**. You start from the catalog rather than a hardcoded tile URL because layers and links can change at any time, and the catalog always has the current ones (see [why the catalog comes first](/docs/MapColonies/Raster/raster-concepts#why-the-catalog)). For general GIS and OGC terms, see [Terms & Abbreviations](/docs/KnowledgeBase/terms).
 
 ```mermaid
 flowchart LR
@@ -33,20 +33,14 @@ flowchart LR
 If you only need to browse layers or read their metadata (product ID, region, resolution and so on), you don't need code. Open the MapColonies catalog application and find the layer there.
 :::
 
-## Why start from the catalog? {#why-the-catalog}
-
-You could copy a tile URL once and hardcode it. Don't: we can change layers, links and metadata at any time, and add or remove products. The [catalog](/docs/MapColonies/Raster/services/catalog/raster-catalog-service) is the source of truth for what exists right now and where to get it. That is why our [obligations](/docs/MapColonies/obligations) require applications to query the catalog at startup and take every link from it. The only values your application should hold are the IDs of the layers you want, kept as configuration.
-
-For the background on product types, layer identifiers and coordinates, see [Raster concepts](/docs/MapColonies/Raster/raster-concepts). For general GIS and OGC terms, see [Terms & Abbreviations](/docs/KnowledgeBase/terms).
-
 ## Before you begin {#before-you-begin}
 
 You need:
 
-- **A token.** Every request to our services needs one. Ask us for a token, and tell us you need access to the raster catalog and map services. For how tokens work, see [Authentication](/docs/MapColonies/authentication).
-- **The raster catalog URL.** It replaces `<RASTER_CATALOG_SERVICE_URL>` below. You get it together with the token. You don't need any other URL: the catalog gives you the rest.
-- **The layer you want to show,** identified by its `productId` and `productType`. You can copy both from the catalog application. This tutorial uses the orthophoto mosaic `ORTHOPHOTO_MOSAIC_BASE` / `OrthophotoBest`.
-- **A JavaScript project with a bundler** (Vite, webpack or similar) and one map library installed from npm: `cesium`, `ol` or `leaflet@1` (the Leaflet example uses the Leaflet 1.x API). Not sure which library fits? See [Map viewers](/docs/KnowledgeBase/MapViewers/map-viewers-overview).
+- **A token** with access to the raster catalog and map services. Ask us for a token. See [Authentication](/docs/MapColonies/authentication).
+- **The raster catalog URL,** which you get with the token. It's the only URL you need: the catalog gives you the rest.
+- **The layer's `productId` and `productType`,** copied from the catalog application. This tutorial uses `ORTHOPHOTO_MOSAIC_BASE` / `OrthophotoBest`.
+- **A JavaScript project with a bundler** (Vite, webpack or similar) and one map library from npm: `cesium`, `ol` or `leaflet@1`. Not sure which? See [Map viewers](/docs/KnowledgeBase/MapViewers/map-viewers-overview).
 
 :::info Placeholders
 Values in `<ANGLE_BRACKETS>` are yours to fill in. Values in `[SQUARE_BRACKETS]` appear in our responses, and your code reads them from there.
@@ -152,7 +146,7 @@ Want to list every layer, page through results, or see a full record? See [Find 
 
 ## Step 2: Read the layer's extent {#step-2}
 
-Many layers cover only part of the world. If the map doesn't know where a layer has data, it requests tiles everywhere, gets nothing back for most of them, and opens on an empty view. Giving the map the layer's extent (its bounding box) fixes both: it requests only tiles inside the extent and can zoom straight to them.
+Many layers cover only part of the world. Without the layer's extent (its bounding box), the map requests tiles where there's no data and may open on an empty view. With it, the map requests only tiles inside the extent and can zoom straight to them.
 
 The record's `mc:productBBox` holds the extent as `minLon,minLat,maxLon,maxLat` in degrees:
 
@@ -167,7 +161,7 @@ The record also describes the extent in `ows:BoundingBox` (latitude first) and a
 
 ## Step 3: Read the layer's WMTS settings {#step-3}
 
-Our map service serves tiles with [WMTS](/docs/ogc/protocols/ogc-wmts) (Web Map Tile Service): the world is cut into a grid of pre-rendered images, and the client asks for the tiles it needs. To request the right tiles, the map library needs a few settings that only the map service knows: the layer's style, image format, tile grid (`TileMatrixSet`) and tile URL. The service publishes them in its **GetCapabilities** document. You find that document, and the layer's name in it, through the catalog record.
+The map service serves tiles with [WMTS](/docs/ogc/protocols/ogc-wmts) (Web Map Tile Service). To request them, the map library needs the layer's style, image format, tile grid (`TileMatrixSet`) and tile URL, which the service lists in its **GetCapabilities** document. The catalog record tells you where that document is and what the layer is called in it.
 
 **Find the WMTS link.** Each `mc:links` element points to a service for this layer, and its `scheme` attribute says which one. The `WMTS` link is the GetCapabilities URL. Its `name` attribute is the layer identifier: the exact name of this layer in the map service.
 
@@ -183,9 +177,7 @@ export function getWmtsLink(record) {
 Take the layer identifier from the link's `name` attribute. Don't build it from `productId` or other fields.
 :::
 
-Some map libraries can read a GetCapabilities document themselves. OpenLayers, for example, only needs the document and the layer identifier, and works out the style, format, tile grid and tile URL on its own. Others, such as Cesium and Leaflet, need you to pass each setting. The function below reads them for any library; the OpenLayers example in Step 4 just uses the raw document it returns.
-
-**Read the layer's settings from GetCapabilities.** The document lists **all** layers the service offers, so find the `<Layer>` whose own `<ows:Identifier>` equals the layer identifier, and read its settings:
+**Read the layer's settings from GetCapabilities.** The document lists **all** layers the service offers, so find the `<Layer>` whose own `<ows:Identifier>` equals the layer identifier, and read its settings. (OpenLayers can read the document by itself, so its example in Step 4 only uses the raw document; Cesium and Leaflet need each setting.)
 
 ```javascript title="raster-layer.js"
 export async function getLayerSettings(capabilitiesUrl, layerId) {
@@ -233,7 +225,7 @@ Other ways to read the capabilities (the `WMTS_KVP` link, building tile URLs wit
 
 ## Step 4: Show the layer on a map {#step-4}
 
-Now hand the settings to your map library. Our raster layers use geographic coordinates (EPSG:4326) and a tile grid with two tiles at zoom level 0, so each example sets the map to that coordinate system instead of the usual Web Mercator. Each example also limits the layer to its extent and zooms to it.
+Our raster layers use geographic coordinates (EPSG:4326), not the usual Web Mercator, so each example sets the map to EPSG:4326. Each also limits the layer to its extent and zooms to it.
 
 Your page needs an element for the map, for example `<div id="map" style="height: 100vh"></div>`.
 
@@ -275,7 +267,7 @@ async function main() {
 main();
 ```
 
-Cesium also needs its static files served by your app: copy `node_modules/cesium/Build/Cesium/{Workers,ThirdParty,Assets,Widgets}` to the path `CESIUM_BASE_URL` points to, the way your bundler copies static files. The `baseLayer` option needs Cesium 1.104 or later.
+Serve `node_modules/cesium/Build/Cesium/{Workers,ThirdParty,Assets,Widgets}` at the `CESIUM_BASE_URL` path. Requires Cesium 1.104 or later.
 
 </TabItem>
 <TabItem value="openlayers" label="OpenLayers">
@@ -358,11 +350,6 @@ If the map stays empty:
 
 ## Next steps {#next-steps}
 
-You found a layer through the catalog, read its extent and WMTS settings, and showed it on a map. Every raster integration builds on this flow. From here:
-
 - **Choose more layers:** list and filter the catalog, and show layer details to your users, in [Find raster layers in the catalog](/docs/MapColonies/Raster/Guides/raster-find-layers).
 - **Change how the layer is configured:** use KVP capabilities, the exact footprint or a token header, in [Other ways to configure a raster layer](/docs/MapColonies/Raster/Guides/raster-configure-layer).
 - **Understand the data:** product types, layer identifiers and coordinates, in [Raster concepts](/docs/MapColonies/Raster/raster-concepts).
-- **Take data offline:** export an area as a GeoPackage with the [Export guide](/docs/MapColonies/Raster/Guides/raster-export-guide).
-- **See what a layer is made of:** search the source polygons of a layer and their metadata with [Layer parts](/docs/MapColonies/Raster/services/LayerParts/layer-parts).
-- **Check what your app must do:** read the [obligations](/docs/MapColonies/obligations) for every application that uses our services.

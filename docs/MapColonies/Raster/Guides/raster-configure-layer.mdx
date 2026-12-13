@@ -73,13 +73,7 @@ Map libraries fill in `{TileMatrixSet}`, `{TileMatrix}` (zoom level), `{TileCol}
 
 ## Choose the extent {#extent}
 
-The record describes where the layer has data in three ways. All are in WGS 84 degrees (EPSG:4326), but not all in the same axis order; see [coordinates and axis order](/docs/MapColonies/Raster/raster-concepts#axis-order).
-
-| Field | Shape | Order |
-| --- | --- | --- |
-| `mc:productBBox` | Bounding box | `minLon,minLat,maxLon,maxLat` |
-| `ows:BoundingBox` | Bounding box | `LowerCorner` and `UpperCorner`, each `lat lon` |
-| `mc:footprint` | Exact GeoJSON polygon | `[lon, lat]` pairs |
+The record describes where the layer has data in three ways: `mc:productBBox` and `ows:BoundingBox` (bounding boxes) and `mc:footprint` (the exact polygon). They don't all use the same axis order; see [coordinates and axis order](/docs/MapColonies/Raster/raster-concepts#axis-order).
 
 `mc:productBBox` is the simplest. Use `ows:BoundingBox` if your code already reads OWS bounding boxes, and remember to swap the axes.
 

@@ -50,7 +50,7 @@ WMTS is our recommended protocol for raster layers. For when to use which WMTS l
 
 The map service names each layer with a **layer identifier**. It is the value of the `name` attribute on the record's `mc:links` elements, and it matches the layer's `<ows:Identifier>` in the WMTS GetCapabilities document. Map libraries ask for it as `layer`.
 
-Always read the layer identifier from the link. Don't build it from `productId`, `productType` or other fields: it may not follow their values.
+How to read it is shown in [Getting started, Step 3](/docs/MapColonies/Raster/Guides/raster-getting-started#step-3).
 
 ## Coordinates and axis order {#axis-order}
 
