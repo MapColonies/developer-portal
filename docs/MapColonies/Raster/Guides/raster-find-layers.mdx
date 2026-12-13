@@ -1,0 +1,157 @@
+---
+id: raster-find-layers
+slug: raster-find-layers
+title: Find raster layers in the catalog
+sidebar_position: 1
+description: Query the raster catalog for one layer or for all layers, page through results and show layer details
+tags:
+  - guide
+  - raster
+  - catalog
+  - csw
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+Use this guide to query the raster catalog, either for a single layer whose `productId` and `productType` you know, or for every raster layer, page by page. It also shows what a full catalog record contains and which fields to show your users. It assumes you know the basic flow from [Getting started](/docs/MapColonies/Raster/Guides/raster-getting-started).
+
+Every request is a `POST` to `<RASTER_CATALOG_SERVICE_URL>/csw?token=<TOKEN>` with an XML body (for other ways to send the token, see [Authentication](/docs/MapColonies/authentication)). For the protocol itself, see [CSW](/docs/ogc/protocols/ogc-csw/ogc-csw).
+
+:::warning
+Always set `outputSchema="http://schema.mapcolonies.com/raster"` in the request. Without it the catalog answers with a generic record that lacks most MapColonies fields, including `mc:links`.
+:::
+
+## Query the catalog {#query}
+
+<Tabs>
+<TabItem value="SpecificLayer" label="Specific layer">
+
+To fetch one layer you need its `productId` and `productType`. Together they identify a single product, and you can copy both from the catalog application.
+
+Send this body, replacing `<PRODUCT_ID>` and `<PRODUCT_TYPE>` with real values:
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<csw:GetRecords xmlns:csw="http://www.opengis.net/cat/csw/2.0.2" service="CSW" maxRecords="1" startPosition="1" outputSchema="http://schema.mapcolonies.com/raster" version="2.0.2" xmlns:mc="http://schema.mapcolonies.com/raster" >
+  <csw:Query typeNames="mc:MCRasterRecord">
+   <csw:ElementSetName>full</csw:ElementSetName>
+    <csw:Constraint version="1.1.0">
+      <Filter xmlns="http://www.opengis.net/ogc">
+        <And>
+          <PropertyIsEqualTo>
+            <PropertyName>mc:productId</PropertyName>
+            <Literal><PRODUCT_ID></Literal>
+          </PropertyIsEqualTo>
+          <PropertyIsEqualTo>
+            <PropertyName>mc:productType</PropertyName>
+            <Literal><PRODUCT_TYPE></Literal>
+          </PropertyIsEqualTo>
+        </And>
+      </Filter>
+    </csw:Constraint>
+  </csw:Query>
+</csw:GetRecords>
+```
+
+</TabItem>
+<TabItem value="fetchAll" label="All layers (pagination)">
+
+To list every raster layer, filter on the record type `RECORD_RASTER`:
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<csw:GetRecords xmlns:csw="http://www.opengis.net/cat/csw/2.0.2" service="CSW" maxRecords="10" startPosition="1" outputSchema="http://schema.mapcolonies.com/raster" version="2.0.2" xmlns:mc="http://schema.mapcolonies.com/raster">
+  <csw:Query typeNames="mc:MCRasterRecord">
+   <csw:ElementSetName>full</csw:ElementSetName>
+    <csw:Constraint version="1.1.0">
+      <Filter xmlns="http://www.opengis.net/ogc">
+        <PropertyIsEqualTo>
+          <PropertyName>mc:type</PropertyName>
+          <Literal>RECORD_RASTER</Literal>
+        </PropertyIsEqualTo>
+      </Filter>
+    </csw:Constraint>
+  </csw:Query>
+</csw:GetRecords>
+```
+
+There can be many layers, so the catalog returns them in pages:
+
+- `maxRecords` sets how many records one response holds.
+- `startPosition` sets which record the page starts from (the first record is `1`).
+- In the response, `csw:SearchResults` tells you where you are: `numberOfRecordsMatched` is the total, `numberOfRecordsReturned` is the size of this page, and `nextRecord` is the `startPosition` of the next page (`0` when there are no more pages).
+
+Repeat the request with `startPosition` set to `nextRecord` until `nextRecord` is `0`. Our [obligations](/docs/MapColonies/obligations#pagination) require paging rather than asking for everything at once.
+
+</TabItem>
+</Tabs>
+
+For more filters (by date, by area, by text and so on), see the [CSW query examples](/docs/ogc/protocols/ogc-csw/ogc-csw-examples). The fields you can filter on are listed in the [raster catalog profile](/docs/MapColonies/Raster/services/catalog/raster-catalog-profile-v1).
+
+## Read the response {#response}
+
+The response contains one `mc:MCRasterRecord` per layer, with the layer's metadata:
+
+<details>
+  <summary>Response example</summary>
+
+  ``` xml title="GetRecords Response"
+    <?xml version="1.0" encoding="UTF-8" standalone="no"?>
+    <!-- pycsw 2.7.dev0 -->
+    <csw:GetRecordsResponse xmlns:csw="http://www.opengis.net/cat/csw/2.0.2" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dct="http://purl.org/dc/terms/" xmlns:gmd="http://www.isotc211.org/2005/gmd" xmlns:gml="http://www.opengis.net/gml" xmlns:ows="http://www.opengis.net/ows" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:mc="http://schema.mapcolonies.com/raster" version="2.0.2" xsi:schemaLocation="http://www.opengis.net/cat/csw/2.0.2 http://schemas.opengis.net/csw/2.0.2/CSW-discovery.xsd">
+        <csw:SearchStatus timestamp="2022-02-15T15:08:58Z"/>
+        <csw:SearchResults numberOfRecordsMatched="2" numberOfRecordsReturned="1" nextRecord="2" recordSchema="http://schema.mapcolonies.com/raster" elementSet="full">
+            <mc:MCRasterRecord>
+                <mc:classification>4</mc:classification>
+                <mc:creationDateUTC>2022-02-13T13:04:23Z</mc:creationDateUTC>
+                <mc:description>World Wide 2020</mc:description>
+                <mc:footprint>{"type":"Polygon","coordinates":[[[-180,-90],[-180,90],[180,90],[180,-90],[-180,-90]]]}</mc:footprint>
+                <mc:minHorizontalAccuracyCE90>3</mc:minHorizontalAccuracyCE90>
+                <mc:id>3b3164a7-280d-4392-a82f-d60a76e69092</mc:id>
+                <mc:ingestionDate>2022-02-13T13:04:23Z</mc:ingestionDate>
+                <mc:insertDate>2022-02-13T13:04:41Z</mc:insertDate>
+                <mc:mimeType>image/jpeg</mc:mimeType>
+                <mc:links scheme="WMS" name="ORTHOPHOTO_MOSAIC_BASE-OrthophotoBest" description="">[RASTER_SERVING_SERVICE_URL]/service?REQUEST=GetCapabilities</mc:links>
+                <mc:links scheme="WMS_BASE" name="ORTHOPHOTO_MOSAIC_BASE-OrthophotoBest" description="">[RASTER_SERVING_SERVICE_URL]/wms</mc:links>
+                <mc:links scheme="WMTS" name="ORTHOPHOTO_MOSAIC_BASE-OrthophotoBest" description="">[RASTER_SERVING_SERVICE_URL]/wmts/1.0.0/WMTSCapabilities.xml</mc:links>
+                <mc:links scheme="WMTS_KVP" name="ORTHOPHOTO_MOSAIC_BASE-OrthophotoBest" description="">[RASTER_SERVING_SERVICE_URL]/service?REQUEST=GetCapabilities&amp;SERVICE=WMTS</mc:links>
+                <mc:links scheme="WMTS_BASE" name="ORTHOPHOTO_MOSAIC_BASE-OrthophotoBest" description="">[RASTER_SERVING_SERVICE_URL]/wmts</mc:links>
+                <mc:maxResolutionMeter>0.1</mc:maxResolutionMeter>
+                <mc:producerName>PRODUCER</mc:producerName>
+                <mc:productBBox>-180,-90,180,90</mc:productBBox>
+                <mc:productId>ORTHOPHOTO_MOSAIC_BASE</mc:productId>
+                <mc:productName>אורתופוטו מתעדכן</mc:productName>
+                <mc:productType>OrthophotoBest</mc:productType>
+                <mc:productVersion>1.0</mc:productVersion>
+                <mc:region>World</mc:region>
+                <mc:maxResolutionDeg>0.000171661376953125</mc:maxResolutionDeg>
+                <mc:sensors>UNDEFINED</mc:sensors>
+                <mc:imagingTimeEndUTC>2020-05-21</mc:imagingTimeEndUTC>
+                <mc:imagingTimeBeginUTC>2020-05-21</mc:imagingTimeBeginUTC>
+                <mc:SRS>4326</mc:SRS>
+                <mc:SRSName>WGS84GEO</mc:SRSName>
+                <mc:transparency>OPAQUE</mc:transparency>
+                <mc:type>RECORD_RASTER</mc:type>
+                <mc:updateDateUTC>2022-02-13T13:03:07Z</mc:updateDateUTC>
+                <ows:BoundingBox crs="urn:x-ogc:def:crs:EPSG:6.11:4326" dimensions="2">
+                    <ows:LowerCorner>-90.0 -180.0</ows:LowerCorner>
+                    <ows:UpperCorner>90.0 180.0</ows:UpperCorner>
+                </ows:BoundingBox>
+            </mc:MCRasterRecord>
+        </csw:SearchResults>
+    </csw:GetRecordsResponse>
+  ```
+</details>
+
+The fields you need to show a layer on a map are `mc:links` (where to get it) and `mc:productBBox` (where it has data). What the link schemes mean and how to read the coordinates is explained in [Raster concepts](/docs/MapColonies/Raster/raster-concepts).
+
+## Show layer details to your users {#layer-details}
+
+To present catalog layers in your application, for example in a layer list or an info panel, use the record's descriptive fields:
+
+- **mc:productName**: the layer's display name
+- **mc:description**: a short description
+- **mc:region**, **mc:maxResolutionMeter**, **mc:imagingTimeBeginUTC** / **mc:imagingTimeEndUTC** and the rest of the fields in the [raster catalog profile](/docs/MapColonies/Raster/services/catalog/raster-catalog-profile-v1)
+
+## Keep your layer list configurable {#basemaps}
+
+Applications usually show a set of default layers at startup. Keep the `productId` and `productType` of each one in configuration, not in code, so you can change layers without a release, and load them in the order the list gives. This is one of our [obligations](/docs/MapColonies/obligations#basemaps).

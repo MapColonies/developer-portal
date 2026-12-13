@@ -28,8 +28,8 @@ const sidebars = {
           items: [
             {
               type: 'doc',
-              label: 'Raster',
-              id: 'MapColonies/Raster/Guides/raster-getting-started'
+              label: 'Getting Started',
+              id: 'MapColonies/Raster/raster-getting-started'
             },
             {
               type: 'doc',

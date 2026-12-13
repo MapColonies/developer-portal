@@ -1,0 +1,356 @@
+---
+id: raster-getting-started
+slug: /MapColonies/Raster/Guides/raster-getting-started
+title: Getting started
+sidebar_position: 1
+description: Find a raster layer in the catalog and show it on a map with Cesium, OpenLayers or Leaflet
+tags:
+  - guide
+  - getting-started
+  - raster
+  - cesium
+  - openlayers
+  - leaflet
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+In this tutorial you build a web map that shows a MapColonies orthophoto layer, zoomed to where it has data. You write one small JavaScript module that gets everything the map needs from our services, then plug it into Cesium, OpenLayers or Leaflet.
+
+By the end you will know the flow every raster integration uses: **find the layer in the catalog → read its extent → read its WMTS settings → show it on a map**. You start from the catalog rather than a hardcoded tile URL because layers and links can change at any time, and the catalog always has the current ones (see [why the catalog comes first](/docs/MapColonies/Raster/raster-concepts#why-the-catalog)). For general GIS and OGC terms, see [Terms & Abbreviations](/docs/KnowledgeBase/terms).
+
+```mermaid
+flowchart LR
+    T[A token] --> S1
+    S1[Step 1<br/>Find the layer<br/>in the catalog] -- record --> S2[Step 2<br/>Read its extent]
+    S1 -- record --> S3[Step 3<br/>Read its WMTS settings]
+    S2 -- extent --> S4[Step 4<br/>Show it on a map]
+    S3 -- layer, style, format,<br/>TileMatrixSet, tile URL --> S4
+```
+
+:::tip Only want to look at layers?
+If you only need to browse layers or read their metadata (product ID, region, resolution and so on), you don't need code. Open the MapColonies catalog application and find the layer there.
+:::
+
+## Before you begin {#before-you-begin}
+
+You need:
+
+- **A token** with access to the raster catalog and map services. Ask us for a token. See [Authentication](/docs/MapColonies/authentication).
+- **The raster catalog URL,** which you get with the token. It's the only URL you need: the catalog gives you the rest.
+- **The layer's `productId` and `productType`,** copied from the catalog application. This tutorial uses `ORTHOPHOTO_MOSAIC_BASE` / `OrthophotoBest`.
+- **A JavaScript project with a bundler** (Vite, webpack or similar) and one map library from npm: `cesium`, `ol` or `leaflet@1`. Not sure which? See [Map viewers](/docs/KnowledgeBase/MapViewers/map-viewers-overview).
+
+:::info Placeholders
+Values in `<ANGLE_BRACKETS>` are yours to fill in. Values in `[SQUARE_BRACKETS]` appear in our responses, and your code reads them from there.
+:::
+
+Start a file named `raster-layer.js` with your settings and two small helpers:
+
+```javascript title="raster-layer.js"
+const CATALOG_URL = '<RASTER_CATALOG_SERVICE_URL>';
+const TOKEN = '<TOKEN>';
+const PRODUCT_ID = 'ORTHOPHOTO_MOSAIC_BASE';
+const PRODUCT_TYPE = 'OrthophotoBest';
+
+// XML namespaces used by the catalog and WMTS responses
+const MC = 'http://schema.mapcolonies.com/raster';
+const OWS = 'http://www.opengis.net/ows/1.1';
+const WMTS = 'http://www.opengis.net/wmts/1.0';
+
+// Adds the token as a query parameter. Plain string handling keeps
+// URL templates such as {TileMatrix} intact.
+export function withToken(url) {
+  return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(TOKEN)}`;
+}
+
+// Sends a request with the token and parses the XML response.
+async function fetchXml(url, init) {
+  const response = await fetch(withToken(url), init);
+  if (!response.ok) throw new Error(`Request to ${url} failed: HTTP ${response.status}`);
+  const text = await response.text();
+  return { text, xml: new DOMParser().parseFromString(text, 'application/xml') };
+}
+
+// Returns the direct child element of `parent` with this namespace and name.
+function child(parent, namespace, name) {
+  return [...parent.children].find((el) => el.namespaceURI === namespace && el.localName === name);
+}
+```
+
+This tutorial sends the token as the `token` query parameter, because it works the same way in every map library, including on tile requests. Our services also accept it in the `x-api-key` header; see [send the token in a header](/docs/MapColonies/Raster/Guides/raster-configure-layer#token-header).
+
+:::warning
+Hardcoding the token is fine while you learn. Before you ship, load it from your application's configuration instead.
+:::
+
+## Step 1: Find the layer in the catalog {#step-1}
+
+The catalog speaks [CSW](/docs/ogc/protocols/ogc-csw/ogc-csw) (Catalog Service for the Web), an OGC standard for searching geospatial records: you `POST` an XML query and get XML records back. To find one layer, filter on its `productId` and `productType`. Together they identify a single product.
+
+Add this function to `raster-layer.js`:
+
+```javascript title="raster-layer.js"
+export async function findRecord() {
+  const query = `<?xml version="1.0" encoding="UTF-8"?>
+<csw:GetRecords xmlns:csw="http://www.opengis.net/cat/csw/2.0.2" xmlns:mc="${MC}"
+    service="CSW" version="2.0.2" maxRecords="1" startPosition="1" outputSchema="${MC}">
+  <csw:Query typeNames="mc:MCRasterRecord">
+    <csw:ElementSetName>full</csw:ElementSetName>
+    <csw:Constraint version="1.1.0">
+      <Filter xmlns="http://www.opengis.net/ogc">
+        <And>
+          <PropertyIsEqualTo>
+            <PropertyName>mc:productId</PropertyName>
+            <Literal>${PRODUCT_ID}</Literal>
+          </PropertyIsEqualTo>
+          <PropertyIsEqualTo>
+            <PropertyName>mc:productType</PropertyName>
+            <Literal>${PRODUCT_TYPE}</Literal>
+          </PropertyIsEqualTo>
+        </And>
+      </Filter>
+    </csw:Constraint>
+  </csw:Query>
+</csw:GetRecords>`;
+
+  const { xml } = await fetchXml(`${CATALOG_URL}/csw`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/xml' },
+    body: query,
+  });
+  const record = xml.getElementsByTagNameNS(MC, 'MCRasterRecord')[0];
+  if (!record) throw new Error(`No raster layer found for ${PRODUCT_ID} / ${PRODUCT_TYPE}`);
+  return record;
+}
+```
+
+`outputSchema="http://schema.mapcolonies.com/raster"` asks for the full MapColonies record. Without it the catalog answers with a generic record that lacks the fields used below.
+
+The response holds one `mc:MCRasterRecord` with the layer's metadata. Trimmed to the fields this tutorial uses, it looks like this:
+
+```xml title="Catalog response (trimmed)"
+<mc:MCRasterRecord>
+  <mc:productId>ORTHOPHOTO_MOSAIC_BASE</mc:productId>
+  <mc:productType>OrthophotoBest</mc:productType>
+  <mc:productName>אורתופוטו מתעדכן</mc:productName>
+  <mc:productBBox>-180,-90,180,90</mc:productBBox>
+  <mc:links scheme="WMTS" name="ORTHOPHOTO_MOSAIC_BASE-OrthophotoBest" description="">[RASTER_SERVING_SERVICE_URL]/wmts/1.0.0/WMTSCapabilities.xml</mc:links>
+  <mc:links scheme="WMTS_KVP" name="ORTHOPHOTO_MOSAIC_BASE-OrthophotoBest" description="">[RASTER_SERVING_SERVICE_URL]/service?REQUEST=GetCapabilities&amp;SERVICE=WMTS</mc:links>
+  <!-- more fields and links -->
+</mc:MCRasterRecord>
+```
+
+Want to list every layer, page through results, or see a full record? See [Find raster layers in the catalog](/docs/MapColonies/Raster/Guides/raster-find-layers).
+
+## Step 2: Read the layer's extent {#step-2}
+
+Many layers cover only part of the world. Without the layer's extent (its bounding box), the map requests tiles where there's no data and may open on an empty view. With it, the map requests only tiles inside the extent and can zoom straight to them.
+
+The record's `mc:productBBox` holds the extent as `minLon,minLat,maxLon,maxLat` in degrees:
+
+```javascript title="raster-layer.js"
+export function getExtent(record) {
+  const bbox = record.getElementsByTagNameNS(MC, 'productBBox')[0].textContent;
+  return bbox.split(',').map(Number); // [minLon, minLat, maxLon, maxLat]
+}
+```
+
+The record also describes the extent in `ows:BoundingBox` (latitude first) and as an exact `mc:footprint` polygon. To use those instead, see [other ways to get the extent](/docs/MapColonies/Raster/Guides/raster-configure-layer#extent).
+
+## Step 3: Read the layer's WMTS settings {#step-3}
+
+The map service serves tiles with [WMTS](/docs/ogc/protocols/ogc-wmts) (Web Map Tile Service). To request them, the map library needs the layer's style, image format, tile grid (`TileMatrixSet`) and tile URL, which the service lists in its **GetCapabilities** document. The catalog record tells you where that document is and what the layer is called in it.
+
+**Find the WMTS link.** Each `mc:links` element points to a service for this layer, and its `scheme` attribute says which one. The `WMTS` link is the GetCapabilities URL. Its `name` attribute is the layer identifier: the exact name of this layer in the map service.
+
+```javascript title="raster-layer.js"
+export function getWmtsLink(record) {
+  const link = [...record.getElementsByTagNameNS(MC, 'links')].find((el) => el.getAttribute('scheme') === 'WMTS');
+  if (!link) throw new Error('The record has no WMTS link');
+  return { capabilitiesUrl: link.textContent.trim(), layerId: link.getAttribute('name') };
+}
+```
+
+:::warning
+Take the layer identifier from the link's `name` attribute. Don't build it from `productId` or other fields.
+:::
+
+**Read the layer's settings from GetCapabilities.** The document lists **all** layers the service offers, so find the `<Layer>` whose own `<ows:Identifier>` equals the layer identifier, and read its settings. (OpenLayers can read the document by itself, so its example in Step 4 only uses the raw document; Cesium and Leaflet need each setting.)
+
+```javascript title="raster-layer.js"
+export async function getLayerSettings(capabilitiesUrl, layerId) {
+  const { text: capabilitiesXml, xml } = await fetchXml(capabilitiesUrl);
+  const layer = [...xml.getElementsByTagNameNS(WMTS, 'Layer')].find(
+    (el) => child(el, OWS, 'Identifier')?.textContent === layerId,
+  );
+  if (!layer) throw new Error(`Layer ${layerId} is not in GetCapabilities`);
+
+  const tileResource = [...layer.getElementsByTagNameNS(WMTS, 'ResourceURL')].find(
+    (el) => el.getAttribute('resourceType') === 'tile',
+  );
+
+  return {
+    capabilitiesXml, // OpenLayers reads its settings from the whole document
+    style: child(child(layer, WMTS, 'Style'), OWS, 'Identifier').textContent,
+    format: child(layer, WMTS, 'Format').textContent,
+    tileMatrixSet: child(child(layer, WMTS, 'TileMatrixSetLink'), WMTS, 'TileMatrixSet').textContent,
+    urlTemplate: tileResource.getAttribute('template'),
+  };
+}
+```
+
+The part of the document you just read looks like this:
+
+<figure>
+    <img src={require("/img/getcapabilities_response.png").default} style={{"display":"block","marginLeft":"auto","marginRight":"auto"}}/>
+</figure>
+
+`urlTemplate` is the tile URL with placeholders such as `{TileMatrix}` (zoom level), `{TileCol}` and `{TileRow}`, which the map library fills in for each tile. For what these mean and how our tile grid works, see the [Map service](/docs/MapColonies/Raster/services/map-service) and the [tiling scheme](/docs/MapColonies/Raster/overview#raster-tiling-scheme-in-detail).
+
+Finish the module with one function that runs all the steps:
+
+```javascript title="raster-layer.js"
+export async function loadRasterLayer() {
+  const record = await findRecord();
+  const extent = getExtent(record);
+  const { capabilitiesUrl, layerId } = getWmtsLink(record);
+  const settings = await getLayerSettings(capabilitiesUrl, layerId);
+  return { layerId, extent, ...settings };
+}
+```
+
+Other ways to read the capabilities (the `WMTS_KVP` link, building tile URLs without `ResourceURL`) are in [Other ways to configure a raster layer](/docs/MapColonies/Raster/Guides/raster-configure-layer).
+
+## Step 4: Show the layer on a map {#step-4}
+
+Our raster layers use geographic coordinates (EPSG:4326), not the usual Web Mercator, so each example sets the map to EPSG:4326. Each also limits the layer to its extent and zooms to it.
+
+Your page needs an element for the map, for example `<div id="map" style="height: 100vh"></div>`.
+
+<Tabs groupId="map-library" queryString>
+<TabItem value="cesium" label="Cesium" default>
+
+```javascript title="main.js"
+import { GeographicTilingScheme, Rectangle, Resource, Viewer, WebMapTileServiceImageryProvider } from 'cesium';
+import 'cesium/Build/Cesium/Widgets/widgets.css';
+import { loadRasterLayer, withToken } from './raster-layer.js';
+
+async function main() {
+  const rasterLayer = await loadRasterLayer();
+  const extent = Rectangle.fromDegrees(...rasterLayer.extent);
+
+  // Turn off the default Cesium ion imagery and search. They need a Cesium ion
+  // account and internet access, and the MapColonies layer replaces them.
+  // Where your app serves Cesium's static files (workers, assets, widgets).
+  // Set it before creating the viewer.
+  window.CESIUM_BASE_URL = '/cesium/';
+
+  const viewer = new Viewer('map', { baseLayer: false, baseLayerPicker: false, geocoder: false });
+
+  viewer.imageryLayers.addImageryProvider(
+    new WebMapTileServiceImageryProvider({
+      url: new Resource({ url: withToken(rasterLayer.urlTemplate) }),
+      layer: rasterLayer.layerId,
+      style: rasterLayer.style,
+      format: rasterLayer.format,
+      tileMatrixSetID: rasterLayer.tileMatrixSet,
+      tilingScheme: new GeographicTilingScheme(), // EPSG:4326, two tiles at zoom level 0
+      rectangle: extent, // only request tiles inside the layer's extent
+    }),
+  );
+
+  viewer.camera.flyTo({ destination: extent });
+}
+
+main();
+```
+
+Serve `node_modules/cesium/Build/Cesium/{Workers,ThirdParty,Assets,Widgets}` at the `CESIUM_BASE_URL` path. Requires Cesium 1.104 or later.
+
+</TabItem>
+<TabItem value="openlayers" label="OpenLayers">
+
+```javascript title="main.js"
+import Map from 'ol/Map';
+import View from 'ol/View';
+import WMTSCapabilities from 'ol/format/WMTSCapabilities';
+import TileLayer from 'ol/layer/Tile';
+import WMTS, { optionsFromCapabilities } from 'ol/source/WMTS';
+import 'ol/ol.css';
+import { loadRasterLayer, withToken } from './raster-layer.js';
+
+async function main() {
+  const rasterLayer = await loadRasterLayer();
+
+  // OpenLayers reads style, format, tile grid and tile URL from the
+  // capabilities document itself.
+  const capabilities = new WMTSCapabilities().read(rasterLayer.capabilitiesXml);
+  const options = optionsFromCapabilities(capabilities, { layer: rasterLayer.layerId, matrixSet: rasterLayer.tileMatrixSet });
+  if (!options) throw new Error(`Layer ${rasterLayer.layerId} is not in GetCapabilities`);
+  options.urls = options.urls.map(withToken);
+
+  const map = new Map({
+    target: 'map',
+    layers: [new TileLayer({ source: new WMTS(options), extent: rasterLayer.extent })],
+    view: new View({ projection: 'EPSG:4326' }),
+  });
+
+  map.getView().fit(rasterLayer.extent);
+}
+
+main();
+```
+
+</TabItem>
+<TabItem value="leaflet" label="Leaflet">
+
+```javascript title="main.js"
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { loadRasterLayer, withToken } from './raster-layer.js';
+
+async function main() {
+  const rasterLayer = await loadRasterLayer();
+
+  // Leaflet has no WMTS support of its own, so turn the WMTS URL template
+  // into a Leaflet one: {z} is the zoom level, {x} the column and {y} the row.
+  // Our identifiers are zero-padded (02), but the service also accepts 2.
+  const tileUrl = rasterLayer.urlTemplate
+    .replace('{TileMatrixSet}', rasterLayer.tileMatrixSet)
+    .replace('{TileMatrix}', '{z}')
+    .replace('{TileCol}', '{x}')
+    .replace('{TileRow}', '{y}');
+
+  const [minLon, minLat, maxLon, maxLat] = rasterLayer.extent;
+  const bounds = L.latLngBounds([minLat, minLon], [maxLat, maxLon]); // Leaflet wants latitude first
+
+  const map = L.map('map', { crs: L.CRS.EPSG4326 }); // EPSG:4326, two tiles at zoom level 0
+  L.tileLayer(withToken(tileUrl), { bounds }).addTo(map);
+  map.fitBounds(bounds);
+}
+
+main();
+```
+
+</TabItem>
+</Tabs>
+
+## What you should see {#result}
+
+Run your app. The map opens zoomed to the layer's extent and fills with orthophoto tiles as you pan and zoom. Outside the extent the map stays empty, because that's where the layer has no data.
+
+If the map stays empty:
+
+- **HTTP 401 or 403** in the **Network** tab of your browser's developer tools (press F12): the token is missing, expired or lacks permission for this service. See [Authentication](/docs/MapColonies/authentication).
+- **Zoomed far out and see nothing:** some layers have no tiles at the lowest zoom levels. Zoom in.
+- **"No raster layer found"**: check the `productId` and `productType` against the catalog application.
+- **The requests are blocked by CORS:** your app's address must be allowed to call our services from the browser. Ask us to allow it.
+- **Tiles load but appear in the wrong place, or the map zooms to the wrong area:** check that the map uses EPSG:4326 and that the extent is in `minLon,minLat,maxLon,maxLat` order. See [coordinates and axis order](/docs/MapColonies/Raster/raster-concepts#axis-order).
+
+## Next steps {#next-steps}
+
+- **Choose more layers:** list and filter the catalog, and show layer details to your users, in [Find raster layers in the catalog](/docs/MapColonies/Raster/Guides/raster-find-layers).
+- **Change how the layer is configured:** use KVP capabilities, the exact footprint or a token header, in [Other ways to configure a raster layer](/docs/MapColonies/Raster/Guides/raster-configure-layer).
+- **Understand the data:** product types, layer identifiers and coordinates, in [Raster concepts](/docs/MapColonies/Raster/raster-concepts).

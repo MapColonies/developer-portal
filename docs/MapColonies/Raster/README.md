@@ -2,7 +2,7 @@
 id: raster-overview
 slug: overview
 title: Raster
-sidebar_position: 1
+sidebar_position: 2
 tags:
  - raster
  - overview
@@ -15,6 +15,7 @@ A **discrete layer** represents a geographical region and is composed of multipl
     <img src={require("/img/raster_mosaic.jpg").default} style={{"display":"block","marginLeft":"auto","marginRight":"auto","width":"40%"}}/>
 </figure>
 
+New to the raster services? Start with [Getting started](/docs/MapColonies/Raster/Guides/raster-getting-started). For product types, catalog links and coordinates, see [Raster concepts](/docs/MapColonies/Raster/raster-concepts).
 
 ## Terms
 
@@ -26,7 +27,7 @@ Term | Description
 **Raster Tiling scheme**  | InspireCRS84Quad (World CRS84 TileMatrixSet), That tiling schemes consists of two 256x256 tiles at its zoom level 0, in EPSG:4326 CRS, with extent in longitude in the range [-180,180] and in latitude in the range [-90,90].
 **Raster Tile Size**  | 256*256
 **Raster Tile Format**  | PNG / JPEG
-**Auth token** | A JWT token (you can aquire it by contacting our product owner) for raster services passed via http QUERY_PARAM. There are different kinds of token permissions (raster catalog, map, export, etc.. services)
+**Auth token** | A JWT token for raster services, passed as the `token` query parameter or the `x-api-key` header. Ask us for a token. There are different kinds of token permissions (raster catalog, map, export, etc.. services). See [Authentication](/docs/MapColonies/authentication)
 **Zoom Level**  | The layer zoom level is determined by the field *mc:maxResolutionDeg*, the zoom level is calculated by the tiling scheme below (Pixel Size (degrees) is maxResolutionDeg), for example, for the following *mc:maxResolutionDeg* 2.14577E-05 >= resolution > 1.07288E-05 a zoom level of **15** will be created.
 
 
