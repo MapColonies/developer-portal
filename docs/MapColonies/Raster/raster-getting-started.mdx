@@ -46,7 +46,7 @@ You need:
 - **A token.** Every request to our services needs one. Ask us for your token, and tell us you need access to the raster catalog and map services. For how tokens work, see [Authentication](/docs/MapColonies/authentication).
 - **The raster catalog URL.** It replaces `<RASTER_CATALOG_SERVICE_URL>` below. You get it together with your token. You don't need any other URL: the catalog gives you the rest.
 - **The layer you want to show,** identified by its `productId` and `productType`. You can copy both from the catalog application. This tutorial uses the orthophoto mosaic `ORTHOPHOTO_MOSAIC_BASE` / `OrthophotoBest`.
-- **A JavaScript project with a bundler** (Vite, webpack or similar) and one map library installed from npm: `cesium`, `ol` or `leaflet`. Not sure which library fits? See [Map viewers](/docs/KnowledgeBase/MapViewers/map-viewers-overview).
+- **A JavaScript project with a bundler** (Vite, webpack or similar) and one map library installed from npm: `cesium`, `ol` or `leaflet@1` (the Leaflet example uses the Leaflet 1.x API). Not sure which library fits? See [Map viewers](/docs/KnowledgeBase/MapViewers/map-viewers-overview).
 
 :::info Placeholders
 Values in `<ANGLE_BRACKETS>` are yours to fill in. Values in `[SQUARE_BRACKETS]` appear in our responses, and your code reads them from there.
@@ -69,6 +69,14 @@ const WMTS = 'http://www.opengis.net/wmts/1.0';
 // URL templates such as {TileMatrix} intact.
 export function withToken(url) {
   return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(TOKEN)}`;
+}
+
+// Sends a request with the token and parses the XML response.
+async function fetchXml(url, init) {
+  const response = await fetch(withToken(url), init);
+  if (!response.ok) throw new Error(`Request to ${url} failed: HTTP ${response.status}`);
+  const text = await response.text();
+  return { text, xml: new DOMParser().parseFromString(text, 'application/xml') };
 }
 
 // Returns the direct child element of `parent` with this namespace and name.
@@ -113,14 +121,11 @@ export async function findRecord() {
   </csw:Query>
 </csw:GetRecords>`;
 
-  const response = await fetch(withToken(`${CATALOG_URL}/csw`), {
+  const { xml } = await fetchXml(`${CATALOG_URL}/csw`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/xml' },
     body: query,
   });
-  if (!response.ok) throw new Error(`Catalog request failed: HTTP ${response.status}`);
-
-  const xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
   const record = xml.getElementsByTagNameNS(MC, 'MCRasterRecord')[0];
   if (!record) throw new Error(`No raster layer found for ${PRODUCT_ID} / ${PRODUCT_TYPE}`);
   return record;
@@ -182,17 +187,13 @@ Take the layer identifier from the link's `name` attribute. Don't build it from 
 
 ```javascript title="raster-layer.js"
 export async function getLayerSettings(capabilitiesUrl, layerId) {
-  const response = await fetch(withToken(capabilitiesUrl));
-  if (!response.ok) throw new Error(`GetCapabilities request failed: HTTP ${response.status}`);
-  const capabilitiesXml = await response.text();
-
-  const xml = new DOMParser().parseFromString(capabilitiesXml, 'application/xml');
+  const { text: capabilitiesXml, xml } = await fetchXml(capabilitiesUrl);
   const layer = [...xml.getElementsByTagNameNS(WMTS, 'Layer')].find(
     (el) => child(el, OWS, 'Identifier')?.textContent === layerId,
   );
   if (!layer) throw new Error(`Layer ${layerId} is not in GetCapabilities`);
 
-  const tileUrl = [...layer.getElementsByTagNameNS(WMTS, 'ResourceURL')].find(
+  const tileResource = [...layer.getElementsByTagNameNS(WMTS, 'ResourceURL')].find(
     (el) => el.getAttribute('resourceType') === 'tile',
   );
 
@@ -201,7 +202,7 @@ export async function getLayerSettings(capabilitiesUrl, layerId) {
     style: child(child(layer, WMTS, 'Style'), OWS, 'Identifier').textContent,
     format: child(layer, WMTS, 'Format').textContent,
     tileMatrixSet: child(child(layer, WMTS, 'TileMatrixSetLink'), WMTS, 'TileMatrixSet').textContent,
-    urlTemplate: tileUrl.getAttribute('template'),
+    urlTemplate: tileResource.getAttribute('template'),
   };
 }
 ```
@@ -242,29 +243,37 @@ import { GeographicTilingScheme, Rectangle, Resource, Viewer, WebMapTileServiceI
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 import { loadRasterLayer, withToken } from './raster-layer.js';
 
-const layer = await loadRasterLayer();
-const extent = Rectangle.fromDegrees(...layer.extent);
+async function main() {
+  const rasterLayer = await loadRasterLayer();
+  const extent = Rectangle.fromDegrees(...rasterLayer.extent);
 
-// Turn off the default Cesium ion imagery and search. They need a Cesium ion
-// account and internet access, and the MapColonies layer replaces them.
-const viewer = new Viewer('map', { baseLayer: false, baseLayerPicker: false, geocoder: false });
+  // Turn off the default Cesium ion imagery and search. They need a Cesium ion
+  // account and internet access, and the MapColonies layer replaces them.
+  // Where your app serves Cesium's static files (workers, assets, widgets).
+  // Set it before creating the viewer.
+  window.CESIUM_BASE_URL = '/cesium/';
 
-viewer.imageryLayers.addImageryProvider(
-  new WebMapTileServiceImageryProvider({
-    url: new Resource({ url: withToken(layer.urlTemplate) }),
-    layer: layer.layerId,
-    style: layer.style,
-    format: layer.format,
-    tileMatrixSetID: layer.tileMatrixSet,
-    tilingScheme: new GeographicTilingScheme(), // EPSG:4326, two tiles at zoom level 0
-    rectangle: extent, // only request tiles inside the layer's extent
-  }),
-);
+  const viewer = new Viewer('map', { baseLayer: false, baseLayerPicker: false, geocoder: false });
 
-viewer.camera.flyTo({ destination: extent });
+  viewer.imageryLayers.addImageryProvider(
+    new WebMapTileServiceImageryProvider({
+      url: new Resource({ url: withToken(rasterLayer.urlTemplate) }),
+      layer: rasterLayer.layerId,
+      style: rasterLayer.style,
+      format: rasterLayer.format,
+      tileMatrixSetID: rasterLayer.tileMatrixSet,
+      tilingScheme: new GeographicTilingScheme(), // EPSG:4326, two tiles at zoom level 0
+      rectangle: extent, // only request tiles inside the layer's extent
+    }),
+  );
+
+  viewer.camera.flyTo({ destination: extent });
+}
+
+main();
 ```
 
-Cesium also needs its static files (workers, assets, widgets) served by your app. Set this up the way your bundler requires, and point `CESIUM_BASE_URL` at them.
+Cesium also needs its static files served by your app: copy `node_modules/cesium/Build/Cesium/{Workers,ThirdParty,Assets,Widgets}` to the path `CESIUM_BASE_URL` points to, the way your bundler copies static files. The `baseLayer` option needs Cesium 1.104 or later.
 
 </TabItem>
 <TabItem value="openlayers" label="OpenLayers">
@@ -278,21 +287,26 @@ import WMTS, { optionsFromCapabilities } from 'ol/source/WMTS';
 import 'ol/ol.css';
 import { loadRasterLayer, withToken } from './raster-layer.js';
 
-const layer = await loadRasterLayer();
+async function main() {
+  const rasterLayer = await loadRasterLayer();
 
-// OpenLayers reads style, format, tile grid and tile URL from the
-// capabilities document itself.
-const capabilities = new WMTSCapabilities().read(layer.capabilitiesXml);
-const options = optionsFromCapabilities(capabilities, { layer: layer.layerId, matrixSet: layer.tileMatrixSet });
-options.urls = options.urls.map(withToken);
+  // OpenLayers reads style, format, tile grid and tile URL from the
+  // capabilities document itself.
+  const capabilities = new WMTSCapabilities().read(rasterLayer.capabilitiesXml);
+  const options = optionsFromCapabilities(capabilities, { layer: rasterLayer.layerId, matrixSet: rasterLayer.tileMatrixSet });
+  if (!options) throw new Error(`Layer ${rasterLayer.layerId} is not in GetCapabilities`);
+  options.urls = options.urls.map(withToken);
 
-const map = new Map({
-  target: 'map',
-  layers: [new TileLayer({ source: new WMTS(options), extent: layer.extent })],
-  view: new View({ projection: 'EPSG:4326' }),
-});
+  const map = new Map({
+    target: 'map',
+    layers: [new TileLayer({ source: new WMTS(options), extent: rasterLayer.extent })],
+    view: new View({ projection: 'EPSG:4326' }),
+  });
 
-map.getView().fit(layer.extent);
+  map.getView().fit(rasterLayer.extent);
+}
+
+main();
 ```
 
 </TabItem>
@@ -303,22 +317,27 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { loadRasterLayer, withToken } from './raster-layer.js';
 
-const layer = await loadRasterLayer();
+async function main() {
+  const rasterLayer = await loadRasterLayer();
 
-// Leaflet has no WMTS support of its own, so turn the WMTS URL template
-// into a Leaflet one: {z} is the zoom level, {x} the column and {y} the row.
-const tileUrl = layer.urlTemplate
-  .replace('{TileMatrixSet}', layer.tileMatrixSet)
-  .replace('{TileMatrix}', '{z}')
-  .replace('{TileCol}', '{x}')
-  .replace('{TileRow}', '{y}');
+  // Leaflet has no WMTS support of its own, so turn the WMTS URL template
+  // into a Leaflet one: {z} is the zoom level, {x} the column and {y} the row.
+  // This works because our TileMatrix identifiers are the zoom level numbers.
+  const tileUrl = rasterLayer.urlTemplate
+    .replace('{TileMatrixSet}', rasterLayer.tileMatrixSet)
+    .replace('{TileMatrix}', '{z}')
+    .replace('{TileCol}', '{x}')
+    .replace('{TileRow}', '{y}');
 
-const [minLon, minLat, maxLon, maxLat] = layer.extent;
-const bounds = L.latLngBounds([minLat, minLon], [maxLat, maxLon]); // Leaflet wants latitude first
+  const [minLon, minLat, maxLon, maxLat] = rasterLayer.extent;
+  const bounds = L.latLngBounds([minLat, minLon], [maxLat, maxLon]); // Leaflet wants latitude first
 
-const map = L.map('map', { crs: L.CRS.EPSG4326 }); // EPSG:4326, two tiles at zoom level 0
-L.tileLayer(withToken(tileUrl), { bounds }).addTo(map);
-map.fitBounds(bounds);
+  const map = L.map('map', { crs: L.CRS.EPSG4326 }); // EPSG:4326, two tiles at zoom level 0
+  L.tileLayer(withToken(tileUrl), { bounds }).addTo(map);
+  map.fitBounds(bounds);
+}
+
+main();
 ```
 
 </TabItem>

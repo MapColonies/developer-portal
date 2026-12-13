@@ -16,7 +16,7 @@ import TabItem from '@theme/TabItem';
 
 This guide shows how to query the raster catalog: for one layer you already know, or for every raster layer, page by page. It also shows what a full catalog record contains and which fields to show your users. It assumes you know the basic flow from [Getting started](/docs/MapColonies/Raster/Guides/raster-getting-started).
 
-Every request is a `POST` to `<RASTER_CATALOG_SERVICE_URL>/csw` with an XML body and your token (see [Authentication](/docs/MapColonies/authentication)). For the protocol itself, see [CSW](/docs/ogc/protocols/ogc-csw/ogc-csw).
+Every request is a `POST` to `<RASTER_CATALOG_SERVICE_URL>/csw?token=<TOKEN>` with an XML body (for other ways to send the token, see [Authentication](/docs/MapColonies/authentication)). For the protocol itself, see [CSW](/docs/ogc/protocols/ogc-csw/ogc-csw).
 
 :::warning
 Always set `outputSchema="http://schema.mapcolonies.com/raster"` in the request. Without it the catalog answers with a generic record that lacks most MapColonies fields, including `mc:links`.
@@ -113,7 +113,7 @@ The response contains one `mc:MCRasterRecord` per layer, with the layer's metada
                 <mc:links scheme="WMS" name="ORTHOPHOTO_MOSAIC_BASE" description="">[RASTER_SERVING_SERVICE_URL]/service?REQUEST=GetCapabilities</mc:links>
                 <mc:links scheme="WMS_BASE" name="ORTHOPHOTO_MOSAIC_BASE" description="">[RASTER_SERVING_SERVICE_URL]/wms</mc:links>
                 <mc:links scheme="WMTS" name="ORTHOPHOTO_MOSAIC_BASE" description="">[RASTER_SERVING_SERVICE_URL]/wmts/1.0.0/WMTSCapabilities.xml</mc:links>
-                <mc:links scheme="WMTS_KVP" name="ORTHOPHOTO_MOSAIC_BASE" description="">[RASTER_SERVING_SERVICE_URL]/service?REQUEST=GetCapabilities&SERVICE=WMTS</mc:links>
+                <mc:links scheme="WMTS_KVP" name="ORTHOPHOTO_MOSAIC_BASE" description="">[RASTER_SERVING_SERVICE_URL]/service?REQUEST=GetCapabilities&amp;SERVICE=WMTS</mc:links>
                 <mc:links scheme="WMTS_BASE" name="ORTHOPHOTO_MOSAIC_BASE" description="">[RASTER_SERVING_SERVICE_URL]/wmts</mc:links>
                 <mc:maxResolutionMeter>0.1</mc:maxResolutionMeter>
                 <mc:producerName>PRODUCER</mc:producerName>
