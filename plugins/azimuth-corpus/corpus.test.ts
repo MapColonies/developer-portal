@@ -155,7 +155,7 @@ describe('extractSections', () => {
   });
 
   it('renders a heading inside a list item as bold text in the list', () => {
-    const html = article('<ul><li><h4 id="o">OSGB<a href="#o" class="hash-link">​</a></h4><p>x</p></li><li>next</li></ul>');
+    const html = article('<ul><li><h4 id="o">OSGB<a href="#o" class="hash-link">\u200b</a></h4><p>x</p></li><li>next</li></ul>');
     assert.deepEqual(extractSections(html, options), [{ headingPath: [], blocks: [{ type: 'text', text: '- **OSGB**\n  x\n- next' }] }]);
   });
 
@@ -192,7 +192,7 @@ describe('extractSections', () => {
   });
 
   it('skips a header H1 without text instead of failing', () => {
-    const html = `<html><body><article><div class="theme-doc-markdown markdown"><header><h1 id="x"><a href="#x" class="hash-link">​</a></h1></header><p>Intro</p></div></article></body></html>`;
+    const html = `<html><body><article><div class="theme-doc-markdown markdown"><header><h1 id="x"><a href="#x" class="hash-link">\u200b</a></h1></header><p>Intro</p></div></article></body></html>`;
     assert.deepEqual(extractSections(html, options), [{ headingPath: [], blocks: [{ type: 'text', text: 'Intro' }] }]);
   });
 
