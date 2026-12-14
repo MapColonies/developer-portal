@@ -310,3 +310,7 @@ html[data-theme='dark'] {
   line-height: 1.05;
   letter-spacing: -0.015em;
 }
+
+.sidebar-deprecated .menu__link {
+  text-decoration: line-through;
+}
