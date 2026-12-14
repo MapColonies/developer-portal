@@ -159,6 +159,24 @@ describe('extractSections', () => {
     assert.deepEqual(extractSections(html, options), [{ headingPath: [], blocks: [{ type: 'text', text: '- **OSGB**\n  x\n- next' }] }]);
   });
 
+  it('renders headings inside details and tab panels as bold text, so the text after the container stays in its section', () => {
+    const html = article(
+      '<h2 id="ex">Example</h2><details><summary>Request</summary><div><h5 id="rp">Response payload</h5><p>body</p></div></details>' +
+        '<div class="tabs-container"><ul role="tablist"><li role="tab">One</li></ul><div><div role="tabpanel"><h3 id="t">In tab</h3><p>t</p></div></div></div><p>after</p>',
+    );
+    assert.deepEqual(extractSections(html, options), [
+      {
+        headingPath: ['Example'],
+        anchor: 'ex',
+        blocks: [
+          { type: 'text', text: '**Request**\n\n**Response payload**\n\nbody' },
+          { type: 'text', text: '**In tab**\n\nt', tabs: ['One'] },
+          { type: 'text', text: 'after' },
+        ],
+      },
+    ]);
+  });
+
   it('keeps text after a code block in its list item instead of starting a new item', () => {
     const html = article(
       '<ol start="3"><li>one</li><li>run:' + codeBlock('sh', ['ls']) + 'then check</li><li>c</li></ol>' + '<ul><li>a<ul><li>run:' + codeBlock('sh', ['pwd']) + 'after code</li><li>next</li></ul></li></ul>',

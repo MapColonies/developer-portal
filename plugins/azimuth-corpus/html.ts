@@ -74,8 +74,8 @@ export function extractSections(html: string, options: ExtractOptions): CorpusSe
     }
     return node.type === 'element' && node.tagName === 'pre' ? SKIP : undefined;
   });
-  // A heading inside a list or a quote becomes bold text: it opens no section there.
-  for (const heading of selectAll(':is(li, blockquote) :is(h1, h2, h3, h4, h5, h6)', article)) {
+  // A heading inside a container would open a section that runs on past the container's end, so it becomes bold text.
+  for (const heading of selectAll(':is(li, blockquote, details, [role=tabpanel]) :is(h1, h2, h3, h4, h5, h6)', article)) {
     Object.assign(heading, { tagName: 'p', properties: {}, children: [{ type: 'element', tagName: 'strong', properties: {}, children: [{ type: 'text', value: plainText(heading) }] }] });
   }
   // An empty `<i></i>` would otherwise be written as `**`.
