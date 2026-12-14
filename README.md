@@ -74,7 +74,7 @@ The portal can show a "MapColonies AzimuthAI" chat widget (launcher button plus 
 | `AZIMUTH_ENABLED` | `true` turns the widget on. Anything else, or unset, means the widget is not rendered (its code is still part of the bundle). |
 | `AZIMUTH_ENDPOINT` | Base URL of the AzimuthAI engine, e.g. `https://azimuth.example`; the widget POSTs to `${AZIMUTH_ENDPOINT}/v1/chat` (SSE). The widget also stays off when this is empty. The engine must expose `Retry-After` to the portal's origin (`Access-Control-Expose-Headers`), or the busy and daily-limit messages cannot say how long to wait. |
 
-Only the GitHub Pages deploy (`.github/workflows/deploy.yaml`, currently `AZIMUTH_ENABLED: 'false'`) may enable it. PR previews and the Dockerfile/Helm copy never set it, so it stays off there.
+Only the GitHub Pages deploy (`.github/workflows/deploy.yaml`) may enable it. It sets `AZIMUTH_ENABLED: 'true'` and takes `AZIMUTH_ENDPOINT` from the repository variable of the same name (Settings → Secrets and variables → Actions → Variables), so the widget is on while that variable holds the engine URL and off while it is unset or empty. A change to the variable takes effect at the next deploy: run the workflow by hand (Actions → Deploy to GitHub Pages → Run workflow), since it is not a push. PR previews and the Dockerfile/Helm copy never set either, so the widget stays off there.
 
 To try it locally against an engine on port 8080:
 
