@@ -63,10 +63,10 @@ tags:
 
 ## 3D Parts (WFS)
 
-Every 3D model is made of parts. Each part is one polygon of the model's `ShapeMetadata.shp` shapefile, with the metadata of that area.
+Every 3D model is made of parts. Each part is one feature (a Polygon or a MultiPolygon) of the model's `ShapeMetadata.shp` shapefile, with the metadata of that area.
 
 1. **layer name** = `parts_<productId>_v<productVersion>`, one layer per product version
-2. **geometry** = `footprint`, Polygon, EPSG:4326
+2. **geometry** = `footprint`, Polygon or MultiPolygon, EPSG:4326
 3. A part belongs to the record with the same `mc:productId` and `mc:productVersion`: every `ShapeMetadata.shp` row must have the `prodID` of `Product.shp`. Each part has its own name, production date and producer; `Product.shp` carries the summary of the parts.
 4. The **3D** parts fields with information of each of them:
 
@@ -95,4 +95,4 @@ Every 3D model is made of parts. Each part is one polygon of the model's `ShapeM
 | acc_alg | text | algorithm of the part accuracy measurement <br/> from the ShapeMetadata `accAlg` attribute <br/> optional |
 | mean | double | mean of the part accuracy measurement <br/> from the ShapeMetadata `mean` attribute <br/> optional |
 | std | double | standard deviation of the part accuracy measurement <br/> from the ShapeMetadata `std` attribute <br/> optional |
-| footprint | geometry | the polygon of the part <br/> from the ShapeMetadata geometry <br/> must be a valid polygon |
+| footprint | geometry | the Polygon or MultiPolygon of the part <br/> from the ShapeMetadata geometry <br/> must be a valid Polygon or MultiPolygon |
