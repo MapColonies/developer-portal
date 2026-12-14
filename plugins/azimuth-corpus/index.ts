@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import logger from '@docusaurus/logger';
 import type { LoadContext, Plugin, Props } from '@docusaurus/types';
+import { readOutputHTMLFile } from '@docusaurus/utils';
 import { assembleCorpus } from './corpus';
 import { extractSections } from './html';
 import { loadOpenApiSpecs, type RedocPluginLike } from './openapi';
@@ -84,13 +85,10 @@ export default function azimuthCorpusPlugin(_context: LoadContext, pluginOptions
           continue;
         }
         const pagePath = normalizePath(stripBaseUrl(doc.permalink, baseUrl));
-        const htmlFile = path.join(outDir, pagePath, 'index.html');
-        if (!fs.existsSync(htmlFile)) {
-          throw new Error(`[azimuth-corpus] no built HTML for ${doc.permalink} (expected ${htmlFile})`);
-        }
-        const sections = extractSections(fs.readFileSync(htmlFile, 'utf8'), { ...options, title: doc.title });
+        const html = await readOutputHTMLFile(pagePath, outDir, siteConfig.trailingSlash);
+        const sections = extractSections(html.toString('utf8'), { ...options, title: doc.title });
         if (sections === null) {
-          throw new Error(`[azimuth-corpus] ${htmlFile} has no "article .theme-doc-markdown", did the theme markup change?`);
+          throw new Error(`[azimuth-corpus] the built HTML of ${doc.permalink} has no "article .theme-doc-markdown", did the theme markup change?`);
         }
 
         const page: CorpusPage = { path: pagePath, title: doc.title, sections };

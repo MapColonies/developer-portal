@@ -230,16 +230,16 @@ describe('loadOpenApiSpecs', () => {
 describe('postBuild', () => {
   const doc = (permalink: string, extra: Record<string, unknown> = {}) => ({ title: 'Title', permalink, frontMatter: {}, ...extra });
 
-  async function build(docs: ReturnType<typeof doc>[], requiredContent: RequiredContent[] = []): Promise<AzimuthCorpus> {
+  async function build(docs: ReturnType<typeof doc>[], requiredContent: RequiredContent[] = [], trailingSlash?: boolean): Promise<AzimuthCorpus> {
     const site = tempSite();
     const outDir = path.join(site, 'build');
     writeFile(site, 'static/openapi/elevation-openapi.yaml', SPEC_YAML);
-    writeFile(outDir, 'docs/a/index.html', article('<p>Page A</p>'));
+    writeFile(outDir, trailingSlash === false ? 'docs/a.html' : 'docs/a/index.html', article('<p>Page A</p>'));
     const props = {
       outDir,
       siteDir: site,
       baseUrl: '/developer-portal/',
-      siteConfig: { url: 'https://mapcolonies.github.io', staticDirectories: ['static'] },
+      siteConfig: { url: 'https://mapcolonies.github.io', staticDirectories: ['static'], trailingSlash },
       plugins: [
         { name: 'docusaurus-plugin-content-docs', content: { loadedVersions: [{ docs }] } },
         { name: REDOC_PLUGIN_NAME, options: { spec: 'static/openapi/elevation-openapi.yaml', route: '/docs/dem/api' } },
@@ -263,8 +263,13 @@ describe('postBuild', () => {
     );
   });
 
+  it('reads the page from <path>.html when trailingSlash is false', async () => {
+    const corpus = await build([doc('/developer-portal/docs/a')], [], false);
+    assert.deepEqual(corpus.pages.map((page) => page.path), ['/docs/a']);
+  });
+
   it('fails when a listed doc has no built HTML', async () => {
-    await assert.rejects(build([doc('/developer-portal/docs/missing')]), /no built HTML for \/developer-portal\/docs\/missing/);
+    await assert.rejects(build([doc('/developer-portal/docs/missing')]), /Expected output HTML file to be found at .*docs\/missing\/index\.html for permalink \/docs\/missing/);
   });
 
   it('fails when known content is missing from the corpus', async () => {
