@@ -15,10 +15,24 @@ const UNSAFE_DECODED = /[\u0000-\u001f\u007f-\u009f\\]/;
 /** Static files served next to the pages (OpenAPI specs, the Corpus, images): not routes, so never client-side links. */
 const STATIC_FILE = /\.(?:ya?ml|json|pdf|zip|gz|tgz|txt|csv|xml|png|jpe?g|gif|svg|webp|ico|map|js|css|woff2?)$/i;
 
+/** A still-encoded dot ("%2e"), which a later decoding pass would turn into a "." or ".." path segment. */
+const ENCODED_DOT = /%2e/i;
+
+function hasDotSegment(path: string): boolean {
+  return path.split('/').some((segment) => segment === '.' || segment === '..');
+}
+
+/**
+ * True when the path, however many times it is percent-decoded, stays an ordinary path. A double-encoded dot
+ * segment ("/%252e%252e/x") survives the URL parser and turns into "/../x" only once history decodes it.
+ */
 function isSafeAfterDecoding(path: string): boolean {
   let current = path;
   for (let i = 0; i < 4; i += 1) {
     if (UNSAFE_DECODED.test(current) || current.startsWith('//')) {
+      return false;
+    }
+    if (ENCODED_DOT.test(current) || hasDotSegment(current)) {
       return false;
     }
     let decoded: string;
