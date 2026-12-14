@@ -63,7 +63,7 @@ describe('extractSections', () => {
   it('reduces inlined data: images to their alt text and keeps normal images', () => {
     const html = article('<table><tr><th>Icon</th></tr><tr><td><img alt="Artwork-14.svg" src="data:image/png;base64,iVBORw0KGgo="></td></tr></table><p><img alt="Diagram" src="/developer-portal/img/d.png"></p>');
     const [section] = extractSections(html, options)!;
-    assert.deepEqual(section!.blocks, [{ type: 'text', text: '| Icon |\n| --- |\n| Artwork-14.svg |\n\n![Diagram](/img/d.png)' }]);
+    assert.deepEqual(section!.blocks, [{ type: 'text', text: '| Icon |\n| - |\n| Artwork-14.svg |\n\n![Diagram](/img/d.png)' }]);
   });
 
   it('keeps every tab panel, hidden ones included, labelled by the tab', () => {
@@ -106,7 +106,7 @@ describe('extractSections', () => {
           '**Info:** Mind the `token`.',
           'See [the page](/docs/a/b#c), [x](/docs/x) and [ext](https://example.com/). **Bold** <TOKEN>',
           '- one\n- two\n  - nested',
-          '| Name | Info |\n| --- | --- |\n| `a\\|b` | x<br>y |',
+          '| Name | Info |\n| - | - |\n| `a\\|b` | x<br>y |',
         ].join('\n\n'),
       },
     ]);
@@ -120,6 +120,38 @@ describe('extractSections', () => {
       { type: 'code', language: 'sh', code: 'ls' },
       { type: 'text', text: '- done' },
     ]);
+  });
+
+  it('continues the numbering of an ordered list split by a code block', () => {
+    const html = article('<ol start="3"><li>a</li><li>run:' + codeBlock('sh', ['ls']) + '</li><li>c</li></ol>');
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [
+      { type: 'text', text: '3. a\n4. run:' },
+      { type: 'code', language: 'sh', code: 'ls' },
+      { type: 'text', text: '5. c' },
+    ]);
+  });
+
+  it('writes prose and alt text without Markdown escaping and escapes only pipes in table cells', () => {
+    const html = article(
+      '<p>Use <code>&lt;TOKEN&gt;</code> or &lt;HOST&gt; with snake_case *not* [x], 1 * 2 and # 3</p><p><img alt="elevated_terrain" src="/developer-portal/img/e.png"></p>' +
+        '<table><thead><tr><th>a|b</th></tr></thead><tbody><tr><td><p>one</p><ul><li>x</li><li>y</li></ul></td></tr></tbody></table>',
+    );
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [
+      {
+        type: 'text',
+        text: 'Use `<TOKEN>` or <HOST> with snake_case *not* [x], 1 * 2 and # 3\n\n![elevated_terrain](/img/e.png)\n\n| a\\|b |\n| - |\n| one<br>• x<br>• y |',
+      },
+    ]);
+  });
+
+  it('renders details, headings in quotes as bold text, list items wrapped in inline tags, and drops empty emphasis', () => {
+    const html = article(
+      '<details><summary>Response</summary><div><p>body</p></div></details><blockquote><h3 id="q">Quoted</h3><p>said</p></blockquote>' +
+        '<ul><i><li>a</li><li>b</li></i></ul><p><i></i>after</p>',
+    );
+    assert.deepEqual(extractSections(html, options), [{ headingPath: [], blocks: [{ type: 'text', text: '**Response**\n\nbody\n\n> **Quoted**\n>\n> said\n\n- a\n- b\n\nafter' }] }]);
   });
 });
 
