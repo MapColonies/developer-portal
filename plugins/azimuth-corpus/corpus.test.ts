@@ -177,6 +177,14 @@ describe('extractSections', () => {
     ]);
   });
 
+  it('renders a heading inside an admonition as bold text, so the text after the admonition stays in its section', () => {
+    const html = article(
+      '<h2 id="s">Setup</h2><div class="theme-admonition theme-admonition-info alert"><div class="admonitionHeading_x">info</div>' +
+        '<div class="admonitionContent_x"><h3 id="in">Inside</h3><p>x</p></div></div><p>after</p>',
+    );
+    assert.deepEqual(extractSections(html, options), [{ headingPath: ['Setup'], anchor: 's', blocks: [{ type: 'text', text: '**Info:** **Inside**\n\nx\n\nafter' }] }]);
+  });
+
   it('keeps text after a code block in its list item instead of starting a new item', () => {
     const html = article(
       '<ol start="3"><li>one</li><li>run:' + codeBlock('sh', ['ls']) + 'then check</li><li>c</li></ol>' + '<ul><li>a<ul><li>run:' + codeBlock('sh', ['pwd']) + 'after code</li><li>next</li></ul></li></ul>',
