@@ -31,7 +31,7 @@ describe('extractSections', () => {
 
   it('splits sections by heading with the heading path, anchor and text before the first heading', () => {
     const html = article(
-      '<p>Intro</p><h2 id="a">A<a href="#a" class="hash-link">​</a></h2><p>In A</p><h3 id="a1">A1</h3><p>In A1</p><h2 id="b">B</h2><p>In B</p>',
+      '<p>Intro</p><h2 id="a">A<a href="#a" class="hash-link">\u200B</a></h2><p>In A</p><h3 id="a1">A1</h3><p>In A1</p><h2 id="b">B</h2><p>In B</p>',
     );
     assert.deepEqual(extractSections(html, options), [
       { headingPath: [], blocks: [{ type: 'text', text: 'Intro' }] },
@@ -152,6 +152,48 @@ describe('extractSections', () => {
         '<ul><i><li>a</li><li>b</li></i></ul><p><i></i>after</p>',
     );
     assert.deepEqual(extractSections(html, options), [{ headingPath: [], blocks: [{ type: 'text', text: '**Response**\n\nbody\n\n> **Quoted**\n>\n> said\n\n- a\n- b\n\nafter' }] }]);
+  });
+
+  it('renders a heading inside a list item as bold text in the list', () => {
+    const html = article('<ul><li><h4 id="o">OSGB<a href="#o" class="hash-link">​</a></h4><p>x</p></li><li>next</li></ul>');
+    assert.deepEqual(extractSections(html, options), [{ headingPath: [], blocks: [{ type: 'text', text: '- **OSGB**\n  x\n- next' }] }]);
+  });
+
+  it('keeps text after a code block in its list item instead of starting a new item', () => {
+    const html = article(
+      '<ol start="3"><li>one</li><li>run:' + codeBlock('sh', ['ls']) + 'then check</li><li>c</li></ol>' + '<ul><li>a<ul><li>run:' + codeBlock('sh', ['pwd']) + 'after code</li><li>next</li></ul></li></ul>',
+    );
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [
+      { type: 'text', text: '3. one\n4. run:' },
+      { type: 'code', language: 'sh', code: 'ls' },
+      { type: 'text', text: 'then check\n5. c\n\n- a\n  - run:' },
+      { type: 'code', language: 'sh', code: 'pwd' },
+      { type: 'text', text: 'after code\n  - next' },
+    ]);
+  });
+
+  it('skips a header H1 without text instead of failing', () => {
+    const html = `<html><body><article><div class="theme-doc-markdown markdown"><header><h1 id="x"><a href="#x" class="hash-link">​</a></h1></header><p>Intro</p></div></article></body></html>`;
+    assert.deepEqual(extractSections(html, options), [{ headingPath: [], blocks: [{ type: 'text', text: 'Intro' }] }]);
+  });
+
+  it('escapes pipes in image alt text inside table cells', () => {
+    const html = article('<table><tr><th>Image</th></tr><tr><td><img alt="a|b" src="/developer-portal/img/x.png"></td></tr></table>');
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [{ type: 'text', text: '| Image |\n| - |\n| ![a\\|b](/img/x.png) |' }]);
+  });
+
+  it('flattens a table inside a table cell to its text instead of adding rows to the outer table', () => {
+    const html = article('<table><tr><th>Outer</th></tr><tr><td>x<table><tr><td>in1</td></tr><tr><td>in2</td></tr></table></td></tr><tr><td>y</td></tr></table>');
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [{ type: 'text', text: '| Outer |\n| - |\n| xin1<br>in2 |\n| y |' }]);
+  });
+
+  it('renders a definition list as a list of terms with their definitions', () => {
+    const html = article('<dl><dt>Term</dt><dd>Definition</dd><dt>Other</dt><dd><p>One</p><p>Two</p></dd></dl>');
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [{ type: 'text', text: '- Term\n  Definition\n- Other\n  One\n  Two' }]);
   });
 });
 
