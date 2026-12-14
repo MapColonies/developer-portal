@@ -236,10 +236,10 @@ describe('extractSections', () => {
     assert.deepEqual(section!.blocks, [{ type: 'text', text: '| Image |\n| - |\n| ![a\\|b](/img/x.png) |' }]);
   });
 
-  it('flattens a table inside a table cell to its text instead of adding rows to the outer table', () => {
-    const html = article('<table><tr><th>Outer</th></tr><tr><td>x<table><tr><td>in1</td></tr><tr><td>in2</td></tr></table></td></tr><tr><td>y</td></tr></table>');
+  it('flattens a table inside a table cell to its own lines instead of adding rows to the outer table', () => {
+    const html = article('<table><tr><th>Outer</th></tr><tr><td>x<table><tr><td>in1</td></tr><tr><td>in2</td></tr></table>z</td></tr><tr><td>y</td></tr></table>');
     const [section] = extractSections(html, options)!;
-    assert.deepEqual(section!.blocks, [{ type: 'text', text: '| Outer |\n| - |\n| xin1<br>in2 |\n| y |' }]);
+    assert.deepEqual(section!.blocks, [{ type: 'text', text: '| Outer |\n| - |\n| x<br>in1<br>in2<br>z |\n| y |' }]);
   });
 
   it('renders a definition list as a list of terms with their definitions', () => {

@@ -204,6 +204,13 @@ const tableCell: Handle = (state, element) => {
   return cell;
 };
 
+/** hast-util-to-mdast flattens a table nested in a cell to bare text; breaks keep it apart from the cell's own text. */
+const table: Handle = (state, element) => {
+  const nested = state.inTable;
+  const node = defaultHandlers.table!(state, element);
+  return nested ? [{ type: 'break' }, node as Text, { type: 'break' }] : node;
+};
+
 function createHandlers(options: ExtractOptions): Record<string, Handle> {
   const title = options.title === undefined ? undefined : normalizeSpace(options.title);
   const path = (url: string) => stripBaseUrl(url, options.baseUrl, options.siteUrl);
@@ -273,6 +280,7 @@ function createHandlers(options: ExtractOptions): Record<string, Handle> {
       return src.startsWith('data:') ? text(alt) : ({ type: 'image', url: path(src), alt, title: null } satisfies Image);
     },
 
+    table,
     td: tableCell,
     th: tableCell,
   };
