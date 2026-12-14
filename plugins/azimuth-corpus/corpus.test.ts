@@ -31,7 +31,7 @@ describe('extractSections', () => {
 
   it('splits sections by heading with the heading path, anchor and text before the first heading', () => {
     const html = article(
-      '<p>Intro</p><h2 id="a">A<a href="#a" class="hash-link">​</a></h2><p>In A</p><h3 id="a1">A1</h3><p>In A1</p><h2 id="b">B</h2><p>In B</p>',
+      '<p>Intro</p><h2 id="a">A<a href="#a" class="hash-link">\u200B</a></h2><p>In A</p><h3 id="a1">A1</h3><p>In A1</p><h2 id="b">B</h2><p>In B</p>',
     );
     assert.deepEqual(extractSections(html, options), [
       { headingPath: [], blocks: [{ type: 'text', text: 'Intro' }] },
@@ -63,7 +63,7 @@ describe('extractSections', () => {
   it('reduces inlined data: images to their alt text and keeps normal images', () => {
     const html = article('<table><tr><th>Icon</th></tr><tr><td><img alt="Artwork-14.svg" src="data:image/png;base64,iVBORw0KGgo="></td></tr></table><p><img alt="Diagram" src="/developer-portal/img/d.png"></p>');
     const [section] = extractSections(html, options)!;
-    assert.deepEqual(section!.blocks, [{ type: 'text', text: '| Icon |\n| --- |\n| Artwork-14.svg |\n\n![Diagram](/img/d.png)' }]);
+    assert.deepEqual(section!.blocks, [{ type: 'text', text: '| Icon |\n| - |\n| Artwork-14.svg |\n\n![Diagram](/img/d.png)' }]);
   });
 
   it('keeps every tab panel, hidden ones included, labelled by the tab', () => {
@@ -106,7 +106,7 @@ describe('extractSections', () => {
           '**Info:** Mind the `token`.',
           'See [the page](/docs/a/b#c), [x](/docs/x) and [ext](https://example.com/). **Bold** <TOKEN>',
           '- one\n- two\n  - nested',
-          '| Name | Info |\n| --- | --- |\n| `a\\|b` | x<br>y |',
+          '| Name | Info |\n| - | - |\n| `a\\|b` | x<br>y |',
         ].join('\n\n'),
       },
     ]);
@@ -120,6 +120,137 @@ describe('extractSections', () => {
       { type: 'code', language: 'sh', code: 'ls' },
       { type: 'text', text: '- done' },
     ]);
+  });
+
+  it('continues the numbering of an ordered list split by a code block', () => {
+    const html = article('<ol start="3"><li>a</li><li>run:' + codeBlock('sh', ['ls']) + '</li><li>c</li></ol>');
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [
+      { type: 'text', text: '3. a\n4. run:' },
+      { type: 'code', language: 'sh', code: 'ls' },
+      { type: 'text', text: '5. c' },
+    ]);
+  });
+
+  it('writes prose and alt text without Markdown escaping and escapes only pipes in table cells', () => {
+    const html = article(
+      '<p>Use <code>&lt;TOKEN&gt;</code> or &lt;HOST&gt; with snake_case *not* [x], 1 * 2 and # 3</p><p><img alt="elevated_terrain" src="/developer-portal/img/e.png"></p>' +
+        '<table><thead><tr><th>a|b</th></tr></thead><tbody><tr><td><p>one</p><ul><li>x</li><li>y</li></ul></td></tr></tbody></table>',
+    );
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [
+      {
+        type: 'text',
+        text: 'Use `<TOKEN>` or <HOST> with snake_case *not* [x], 1 * 2 and # 3\n\n![elevated_terrain](/img/e.png)\n\n| a\\|b |\n| - |\n| one<br>• x<br>• y |',
+      },
+    ]);
+  });
+
+  it('renders details, headings in quotes as bold text, list items wrapped in inline tags, and drops empty emphasis', () => {
+    const html = article(
+      '<details><summary>Response</summary><div><p>body</p></div></details><blockquote><h3 id="q">Quoted</h3><p>said</p></blockquote>' +
+        '<ul><i><li>a</li><li>b</li></i></ul><p><i></i>after</p>',
+    );
+    assert.deepEqual(extractSections(html, options), [{ headingPath: [], blocks: [{ type: 'text', text: '**Response**\n\nbody\n\n> **Quoted**\n>\n> said\n\n- a\n- b\n\nafter' }] }]);
+  });
+
+  it('renders a heading inside a list item as bold text in the list', () => {
+    const html = article('<ul><li><h4 id="o">OSGB<a href="#o" class="hash-link">\u200b</a></h4><p>x</p></li><li>next</li></ul>');
+    assert.deepEqual(extractSections(html, options), [{ headingPath: [], blocks: [{ type: 'text', text: '- **OSGB**\n  x\n- next' }] }]);
+  });
+
+  it('renders headings inside details and tab panels as bold text, so the text after the container stays in its section', () => {
+    const html = article(
+      '<h2 id="ex">Example</h2><details><summary>Request</summary><div><h5 id="rp">Response payload</h5><p>body</p></div></details>' +
+        '<div class="tabs-container"><ul role="tablist"><li role="tab">One</li></ul><div><div role="tabpanel"><h3 id="t">In tab</h3><p>t</p></div></div></div><p>after</p>',
+    );
+    assert.deepEqual(extractSections(html, options), [
+      {
+        headingPath: ['Example'],
+        anchor: 'ex',
+        blocks: [
+          { type: 'text', text: '**Request**\n\n**Response payload**\n\nbody' },
+          { type: 'text', text: '**In tab**\n\nt', tabs: ['One'] },
+          { type: 'text', text: 'after' },
+        ],
+      },
+    ]);
+  });
+
+  it('renders a heading inside an admonition as bold text, so the text after the admonition stays in its section', () => {
+    const html = article(
+      '<h2 id="s">Setup</h2><div class="theme-admonition theme-admonition-info alert"><div class="admonitionHeading_x">info</div>' +
+        '<div class="admonitionContent_x"><h3 id="in">Inside</h3><p>x</p></div></div><p>after</p>',
+    );
+    assert.deepEqual(extractSections(html, options), [{ headingPath: ['Setup'], anchor: 's', blocks: [{ type: 'text', text: '**Info:** **Inside**\n\nx\n\nafter' }] }]);
+  });
+
+  it('keeps text after a code block in its list item instead of starting a new item', () => {
+    const html = article(
+      '<ol start="3"><li>one</li><li>run:' + codeBlock('sh', ['ls']) + 'then check</li><li>c</li></ol>' + '<ul><li>a<ul><li>run:' + codeBlock('sh', ['pwd']) + 'after code</li><li>next</li></ul></li></ul>',
+    );
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [
+      { type: 'text', text: '3. one\n4. run:' },
+      { type: 'code', language: 'sh', code: 'ls' },
+      { type: 'text', text: 'then check\n5. c\n\n- a\n  - run:' },
+      { type: 'code', language: 'sh', code: 'pwd' },
+      { type: 'text', text: 'after code\n  - next' },
+    ]);
+  });
+
+  it('leaves no stray list marker or quote prefix when a list item or quote starts with a code block or tab group', () => {
+    const tabs = '<div class="tabs-container"><ul role="tablist"><li role="tab">One</li></ul><div><div role="tabpanel"><p>t</p></div></div></div>';
+    const html = article(
+      '<ol start="2"><li>a</li><li>' + codeBlock('sh', ['ls']) + 'after</li><li>c</li></ol>' + '<ul><li>' + tabs + '</li><li>d</li></ul>' + '<blockquote>' + codeBlock('sh', ['pwd']) + '<p>q</p></blockquote>',
+    );
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [
+      { type: 'text', text: '2. a' },
+      { type: 'code', language: 'sh', code: 'ls' },
+      { type: 'text', text: 'after\n4. c' },
+      { type: 'text', text: 't', tabs: ['One'] },
+      { type: 'text', text: '- d' },
+      { type: 'code', language: 'sh', code: 'pwd' },
+      { type: 'text', text: '> q' },
+    ]);
+  });
+
+  it('keeps a line break followed by a number as text', () => {
+    const html = article('<p>Version<br>1.</p>' + codeBlock('sh', ['ls']));
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [
+      { type: 'text', text: 'Version\n1.' },
+      { type: 'code', language: 'sh', code: 'ls' },
+    ]);
+  });
+
+  it('skips a header H1 without text instead of failing', () => {
+    const html = `<html><body><article><div class="theme-doc-markdown markdown"><header><h1 id="x"><a href="#x" class="hash-link">\u200b</a></h1></header><p>Intro</p></div></article></body></html>`;
+    assert.deepEqual(extractSections(html, options), [{ headingPath: [], blocks: [{ type: 'text', text: 'Intro' }] }]);
+  });
+
+  it('escapes pipes in image alt text inside table cells', () => {
+    const html = article('<table><tr><th>Image</th></tr><tr><td><img alt="a|b" src="/developer-portal/img/x.png"></td></tr></table>');
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [{ type: 'text', text: '| Image |\n| - |\n| ![a\\|b](/img/x.png) |' }]);
+  });
+
+  it('flattens a table inside a table cell to its own lines instead of adding rows to the outer table', () => {
+    const html = article('<table><tr><th>Outer</th></tr><tr><td>x<table><tr><td>in1</td></tr><tr><td>in2</td></tr></table>z</td></tr><tr><td>y</td></tr></table>');
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [{ type: 'text', text: '| Outer |\n| - |\n| x<br>in1<br>in2<br>z |\n| y |' }]);
+  });
+
+  it('renders a definition list as a list of terms with their definitions', () => {
+    const html = article('<dl><dt>Term</dt><dd>Definition</dd><dt>Other</dt><dd><p>One</p><p>Two</p></dd></dl>');
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [{ type: 'text', text: '- Term\n  Definition\n- Other\n  One\n  Two' }]);
+  });
+
+  it('fails on a lazy tab group, whose hidden panels are not in the HTML', () => {
+    const html = article('<div class="tabs-container"><ul role="tablist"><li role="tab">A</li><li role="tab">B</li></ul><div role="tabpanel"><p>only A</p></div></div>');
+    assert.throws(() => extractSections(html, options), /tab group "A \| B" has 1 panels in the HTML for 2 tabs/);
   });
 });
 
