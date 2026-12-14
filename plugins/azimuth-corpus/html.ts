@@ -139,6 +139,7 @@ function withTabs<T extends CorpusBlock>(block: T, tabs: string[]): T {
 }
 
 const PLACEHOLDER = /\uE000(\d+)\uE000/;
+const MARKER_LINE = /(?:^|\n)[ >]*(?:(?:[-*+]|\d+[.)])[ >]*)*$/;
 
 /**
  * Headings, code blocks and tab panels become items of their own; everything else is serialized to Markdown. Code
@@ -157,8 +158,10 @@ function toItems(nodes: RootContent[], tabs: string[], items: Item[]): void {
     parts.forEach((part, i) => {
       const child = detached[Number(part)];
       if (i % 2 === 0) {
-        // A cut leaves the list marker or quote prefix of the placeholder's line behind.
-        const md = part.replace(/^(?:[ >]*\n)+/, '').replace(/(?:\n[ >]*)+$/, '').trim();
+        // A cut leaves the list marker or quote prefix of the placeholder's line behind, on a line of its own or, when
+        // the item or quote starts with the placeholder, as the whole last line (`- `, `3. `, `> `).
+        const head = part.replace(/^(?:[ >]*\n)+/, '');
+        const md = (i < parts.length - 1 ? head.replace(MARKER_LINE, '') : head).replace(/(?:\n[ >]*)+$/, '').trim();
         if (md) {
           items.push({ kind: 'text', md, tabs });
         }

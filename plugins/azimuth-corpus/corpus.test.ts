@@ -199,6 +199,32 @@ describe('extractSections', () => {
     ]);
   });
 
+  it('leaves no stray list marker or quote prefix when a list item or quote starts with a code block or tab group', () => {
+    const tabs = '<div class="tabs-container"><ul role="tablist"><li role="tab">One</li></ul><div><div role="tabpanel"><p>t</p></div></div></div>';
+    const html = article(
+      '<ol start="2"><li>a</li><li>' + codeBlock('sh', ['ls']) + 'after</li><li>c</li></ol>' + '<ul><li>' + tabs + '</li><li>d</li></ul>' + '<blockquote>' + codeBlock('sh', ['pwd']) + '<p>q</p></blockquote>',
+    );
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [
+      { type: 'text', text: '2. a' },
+      { type: 'code', language: 'sh', code: 'ls' },
+      { type: 'text', text: 'after\n4. c' },
+      { type: 'text', text: 't', tabs: ['One'] },
+      { type: 'text', text: '- d' },
+      { type: 'code', language: 'sh', code: 'pwd' },
+      { type: 'text', text: '> q' },
+    ]);
+  });
+
+  it('keeps a line break followed by a number as text', () => {
+    const html = article('<p>Version<br>1.</p>' + codeBlock('sh', ['ls']));
+    const [section] = extractSections(html, options)!;
+    assert.deepEqual(section!.blocks, [
+      { type: 'text', text: 'Version\n1.' },
+      { type: 'code', language: 'sh', code: 'ls' },
+    ]);
+  });
+
   it('skips a header H1 without text instead of failing', () => {
     const html = `<html><body><article><div class="theme-doc-markdown markdown"><header><h1 id="x"><a href="#x" class="hash-link">\u200b</a></h1></header><p>Intro</p></div></article></body></html>`;
     assert.deepEqual(extractSections(html, options), [{ headingPath: [], blocks: [{ type: 'text', text: 'Intro' }] }]);
