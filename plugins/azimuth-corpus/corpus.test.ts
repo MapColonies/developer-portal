@@ -213,6 +213,11 @@ describe('extractSections', () => {
     const [section] = extractSections(html, options)!;
     assert.deepEqual(section!.blocks, [{ type: 'text', text: '- Term\n  Definition\n- Other\n  One\n  Two' }]);
   });
+
+  it('fails on a lazy tab group, whose hidden panels are not in the HTML', () => {
+    const html = article('<div class="tabs-container"><ul role="tablist"><li role="tab">A</li><li role="tab">B</li></ul><div role="tabpanel"><p>only A</p></div></div>');
+    assert.throws(() => extractSections(html, options), /tab group "A \| B" has 1 panels in the HTML for 2 tabs/);
+  });
 });
 
 describe('paths', () => {

@@ -61,7 +61,7 @@ The HTML is converted with `hast-util-to-mdast` and written as GitHub-flavored M
 
 Inlined `data:` images (base64 icons in the symbology tables) are reduced to their alt text. A first content `# heading` that differs from the page title is kept as the outermost `headingPath` entry. A heading with no content of its own is kept as a section with an empty `blocks` array, unless the next heading is nested under it: then it only appears in that section's `headingPath`.
 
-Known gaps: content that only exists in the browser is not in the server-rendered HTML, so Mermaid diagrams and the Special Phrases data grid are absent.
+Known gaps: content that only exists in the browser is not in the server-rendered HTML, so Mermaid diagrams and the Special Phrases data grid are absent. `<Tabs lazy>` renders only the selected panel, so the build fails on a lazy tab group rather than publish it without its other tabs.
 
 The build fails when known content that the lunr index drops is missing from the corpus, so a Docusaurus or theme markup change cannot publish an incomplete file. The strings are listed in `REQUIRED_CONTENT` in `plugins/azimuth-corpus/index.ts`; update them when the docs they quote change.
 

@@ -279,10 +279,17 @@ function listChildren(nodes: ElementContent[]): ElementContent[] {
   return nodes.flatMap((child) => (child.type === 'element' && !['li', 'ul', 'ol'].includes(child.tagName) ? listChildren(child.children) : [child]));
 }
 
+/**
+ * Hidden panels are direct children of a `div`. With `lazy`, only the selected panel is rendered, as a direct child of
+ * the container, and the others are not in the HTML at all: that fails the build rather than drop them silently.
+ */
 function tabs(state: State, container: Element): CorpusTabs {
   const labels = selectAll(':scope > [role=tablist] > li', container).map(plainText);
-  const panels = selectAll(':scope > div > [role=tabpanel]', container);
-  return { type: 'corpusTabs', panels: panels.map((panel, i) => ({ label: labels[i] ?? '', children: state.toFlow(state.all(panel)) })) };
+  const panels = selectAll(':scope > div > [role=tabpanel], :scope > [role=tabpanel]', container);
+  if (panels.length !== labels.length) {
+    throw new Error(`[azimuth-corpus] the tab group "${labels.join(' | ')}" has ${panels.length} panels in the HTML for ${labels.length} tabs; lazy tabs are not supported`);
+  }
+  return { type: 'corpusTabs', panels: panels.map((panel, i) => ({ label: labels[i]!, children: state.toFlow(state.all(panel)) })) };
 }
 
 function codeBlock(container: Element): Code {
