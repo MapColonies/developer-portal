@@ -1,13 +1,15 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import yaml from 'js-yaml';
 import type { CorpusOpenApiSpec } from './types';
 import { stripBaseUrl } from './paths';
 
-/** The part of a loaded redocusaurus plugin that we read: its options, one plugin instance per spec. */
+/**
+ * The part of a loaded redocusaurus plugin that we read, one plugin instance per spec: its options, and the spec its
+ * loadContent already parsed and bundled (external `$ref`s resolved).
+ */
 export interface RedocPluginLike {
   name: string;
   options: { spec?: unknown; route?: unknown };
+  content?: { bundle?: unknown };
 }
 
 export const REDOC_PLUGIN_NAME = 'docusaurus-plugin-redoc';
@@ -36,9 +38,9 @@ export function loadOpenApiSpecs(plugins: readonly RedocPluginLike[], siteDir: s
     }
     seen.add(id);
 
-    const parsed = yaml.load(fs.readFileSync(file, 'utf8'), { schema: yaml.JSON_SCHEMA, filename: file });
+    const parsed = plugin.content?.bundle;
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error(`[azimuth-corpus] ${spec} is not an OpenAPI document`);
+      throw new Error(`[azimuth-corpus] redocusaurus loaded no OpenAPI document for ${spec}`);
     }
     const info = (parsed as { info?: { title?: unknown } }).info;
     if (typeof info?.title !== 'string') {

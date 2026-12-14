@@ -8,7 +8,7 @@ import type { LoadContext, Plugin } from '@docusaurus/types';
 import { assembleCorpus, canonicalJson, computeVersion } from './corpus';
 import { extractSections } from './html';
 import azimuthCorpusPlugin, { CORPUS_FILE_NAME, findMissingContent, type RequiredContent } from './index';
-import { loadOpenApiSpecs, REDOC_PLUGIN_NAME } from './openapi';
+import { loadOpenApiSpecs, REDOC_PLUGIN_NAME, type RedocPluginLike } from './openapi';
 import { normalizePath, stripBaseUrl } from './paths';
 import type { AzimuthCorpus, CorpusPage } from './types';
 
@@ -189,41 +189,35 @@ function writeFile(root: string, relative: string, content: string): void {
   fs.writeFileSync(file, content);
 }
 
-const SPEC_YAML = 'openapi: 3.0.0\ninfo:\n  title: Elevation API\n  version: 1.0.0\npaths: {}\n';
-const redoc = (spec: unknown, route: unknown = '/developer-portal/docs/dem/api') => ({ name: REDOC_PLUGIN_NAME, options: { spec, route } });
+const SPEC = { openapi: '3.0.0', info: { title: 'Elevation API', version: '1.0.0' }, paths: {} };
+const redoc = (spec: unknown, route: unknown = '/developer-portal/docs/dem/api', bundle: unknown = SPEC) => ({ name: REDOC_PLUGIN_NAME, options: { spec, route }, content: { bundle } });
 
 describe('loadOpenApiSpecs', () => {
-  it('maps a spec under a static directory to its served path and strips the baseUrl from the route', () => {
-    const site = tempSite();
-    writeFile(site, 'static/openapi/dem/elevation-openapi.yaml', SPEC_YAML);
-    const specs = loadOpenApiSpecs([redoc('static/openapi/dem/elevation-openapi.yaml'), { name: 'other-plugin', options: {} }], site, ['static'], '/developer-portal/');
+  it('maps a spec under a static directory to its served path, strips the baseUrl from the route and keeps the loaded document', () => {
+    const specs = loadOpenApiSpecs([redoc('static/openapi/dem/elevation-openapi.yaml'), { name: 'other-plugin', options: {} }], '/site', ['static'], '/developer-portal/');
     assert.deepEqual(specs, [
       {
         id: 'elevation-openapi',
         title: 'Elevation API',
         path: '/docs/dem/api',
         specFile: '/openapi/dem/elevation-openapi.yaml',
-        spec: { openapi: '3.0.0', info: { title: 'Elevation API', version: '1.0.0' }, paths: {} },
+        spec: SPEC,
       },
     ]);
   });
 
   it('rejects a remote spec, a duplicate id, a spec outside the static directories and an entry without spec or route', () => {
-    const site = tempSite();
-    writeFile(site, 'static/a/spec.yaml', SPEC_YAML);
-    writeFile(site, 'static/b/spec.yaml', SPEC_YAML);
-    writeFile(site, 'specs/outside.yaml', SPEC_YAML);
-    const load = (plugins: ReturnType<typeof redoc>[]) => () => loadOpenApiSpecs(plugins, site, ['static'], '/developer-portal/');
+    const load = (plugins: ReturnType<typeof redoc>[]) => () => loadOpenApiSpecs(plugins, '/site', ['static'], '/developer-portal/');
     assert.throws(load([redoc('https://example.com/spec.yaml')]), /remote OpenAPI spec/);
     assert.throws(load([redoc('static/a/spec.yaml'), redoc('static/b/spec.yaml')]), /share the id "spec"/);
     assert.throws(load([redoc('specs/outside.yaml')]), /not inside a static directory/);
     assert.throws(load([redoc(undefined)]), /without a string "spec" and "route"/);
   });
 
-  it('rejects a file without info.title', () => {
-    const site = tempSite();
-    writeFile(site, 'static/no-title.yaml', 'openapi: 3.0.0\ninfo: {}\n');
-    assert.throws(() => loadOpenApiSpecs([redoc('static/no-title.yaml')], site, ['static'], '/'), /has no info.title/);
+  it('rejects an entry without a loaded document and a document without info.title', () => {
+    const load = (plugin: RedocPluginLike) => () => loadOpenApiSpecs([plugin], '/site', ['static'], '/');
+    assert.throws(load({ name: REDOC_PLUGIN_NAME, options: { spec: 'static/spec.yaml', route: '/api' } }), /redocusaurus loaded no OpenAPI document for static\/spec\.yaml/);
+    assert.throws(load(redoc('static/spec.yaml', '/api', { openapi: '3.0.0', info: {} })), /has no info.title/);
   });
 });
 
@@ -233,7 +227,6 @@ describe('postBuild', () => {
   async function build(docs: ReturnType<typeof doc>[], requiredContent: RequiredContent[] = [], trailingSlash?: boolean): Promise<AzimuthCorpus> {
     const site = tempSite();
     const outDir = path.join(site, 'build');
-    writeFile(site, 'static/openapi/elevation-openapi.yaml', SPEC_YAML);
     writeFile(outDir, trailingSlash === false ? 'docs/a.html' : 'docs/a/index.html', article('<p>Page A</p>'));
     const props = {
       outDir,
@@ -242,7 +235,7 @@ describe('postBuild', () => {
       siteConfig: { url: 'https://mapcolonies.github.io', staticDirectories: ['static'], trailingSlash },
       plugins: [
         { name: 'docusaurus-plugin-content-docs', content: { loadedVersions: [{ docs }] } },
-        { name: REDOC_PLUGIN_NAME, options: { spec: 'static/openapi/elevation-openapi.yaml', route: '/docs/dem/api' } },
+        redoc('static/openapi/elevation-openapi.yaml', '/docs/dem/api'),
       ],
     } as unknown as Parameters<NonNullable<Plugin['postBuild']>>[0];
     await azimuthCorpusPlugin({} as LoadContext, { requiredContent }).postBuild!(props);
