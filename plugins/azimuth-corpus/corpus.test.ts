@@ -141,6 +141,8 @@ describe('paths', () => {
   it('normalizes routes', () => {
     assert.equal(normalizePath('docs/a/'), '/docs/a');
     assert.equal(normalizePath('/'), '/');
+    assert.equal(normalizePath(''), '/');
+    assert.equal(normalizePath('/docs/a'), '/docs/a');
   });
 });
 

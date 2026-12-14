@@ -1,10 +1,8 @@
+import { addLeadingSlash, removeTrailingSlash } from '@docusaurus/utils-common';
+
 /** Normalizes a route to a leading slash and no trailing slash (the root stays `/`). */
 export function normalizePath(route: string): string {
-  const trimmed = route.replace(/\/+$/, '');
-  if (trimmed === '') {
-    return '/';
-  }
-  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return addLeadingSlash(removeTrailingSlash(route));
 }
 
 /**
@@ -13,16 +11,15 @@ export function normalizePath(route: string): string {
  * Query and hash are kept.
  */
 export function stripBaseUrl(href: string, baseUrl: string, siteUrl = ''): string {
-  const origin = siteUrl.replace(/\/+$/, '');
+  const origin = removeTrailingSlash(siteUrl);
   let rest = href;
   if (origin && startsAtBoundary(rest, origin)) {
     rest = rest.slice(origin.length) || '/';
   }
 
-  const base = baseUrl.replace(/\/+$/, '');
+  const base = removeTrailingSlash(baseUrl);
   if (base !== '' && startsAtBoundary(rest, base)) {
-    rest = rest.slice(base.length);
-    return rest.startsWith('/') ? rest : `/${rest}`;
+    return addLeadingSlash(rest.slice(base.length));
   }
   return base === '' ? rest : href;
 }
