@@ -11,8 +11,11 @@ $ npm install
 ### Local Development
 
 ```
+$ export PLAYGROUND_URL=https://sandcastle.cesium.com/ PUZZLE_URL=https://cptschnitz.github.io/map-tile-puzzle/ CATALOG_APPLICATION_URL=https://github.com/MapColonies YAHALOM_APPLICATION_URL=https://placeholder.com
 $ npm start
 ```
+
+The navbar links come from these four variables, and the site config fails to load without them. The values above are the ones the GitHub Pages deploy uses.
 
 This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
 
@@ -81,7 +84,7 @@ Only the GitHub Pages deploy (`.github/workflows/deploy.yaml`, currently `AZIMUT
 To try it locally against an engine on port 8080:
 
 ```
-$ AZIMUTH_ENABLED=true AZIMUTH_ENDPOINT=http://localhost:8080 npm start -- --port 3000
+$ PLAYGROUND_URL=https://sandcastle.cesium.com/ PUZZLE_URL=https://cptschnitz.github.io/map-tile-puzzle/ CATALOG_APPLICATION_URL=https://github.com/MapColonies YAHALOM_APPLICATION_URL=https://placeholder.com AZIMUTH_ENABLED=true AZIMUTH_ENDPOINT=http://localhost:8080 npm start -- --port 3000
 ```
 
 The engine must allow the portal's origin in its CORS configuration. The widget renders the answer as Markdown without raw HTML, only links to the portal's own origin (everything else is shown as plain text), and lists the cited pages under each finished answer.
