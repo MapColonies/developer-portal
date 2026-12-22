@@ -483,6 +483,9 @@ describe('detectMessageDirection', () => {
     assert.equal(detectMessageDirection('שלום\n\n```http\nGET /x HTTP/1.1\nHost: api'), 'rtl');
     assert.equal(detectMessageDirection('```http\nGET /x'), 'ltr');
     assert.equal(detectMessageDirection(''), 'ltr');
+  });
+
+  it('weighs the words of an answer that opens with English inside Markdown markup', () => {
     assert.equal(detectMessageDirection('**WMTS** הוא שירות אריחים [1]'), 'rtl');
     assert.equal(detectMessageDirection('> **Note:** הערה חשובה לכולם'), 'rtl');
     assert.equal(detectMessageDirection('[WMTS](/docs/x) הוא שירות אריחים'), 'rtl');
