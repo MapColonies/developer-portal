@@ -22,6 +22,15 @@ const remarkPlugins = [remarkGfm];
 
 const CITATION_TEXT = /^\[\d+\]$/;
 
+/** Undoes percent-encoding, so a source URL matches the link react-markdown encoded from it. */
+function decoded(url: string): string {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
+}
+
 function textOf(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') {
     return String(node);
@@ -52,7 +61,7 @@ export default function Markdown({ text, sources, siteUrl, baseUrl }: MarkdownPr
         if (link === null) {
           return <span>{children}</span>;
         }
-        const source = sources.find((s) => s.url === href);
+        const source = href === undefined ? undefined : sources.find((s) => decoded(s.url) === decoded(href));
         const isMarker = CITATION_TEXT.test(textOf(children));
         const props = {
           className: isMarker ? styles.citationMarker : undefined,
