@@ -13,7 +13,7 @@
     "write-translations": "docusaurus write-translations",
     "write-heading-ids": "docusaurus write-heading-ids",
     "typecheck": "tsc",
-    "test": "node --import jiti/register --test plugins/azimuth-corpus/corpus.test.ts src/components/AzimuthAI/azimuth.test.ts"
+    "test": "node --import ./test-support/register.mjs --test plugins/azimuth-corpus/corpus.test.ts src/components/AzimuthAI/azimuth.test.ts src/components/AzimuthAI/components.test.ts"
   },
   "dependencies": {
     "@docusaurus/core": "^3.0.0",
