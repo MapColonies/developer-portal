@@ -6,7 +6,7 @@ import { after, describe, it } from 'node:test';
 import type { LoadContext, Plugin } from '@docusaurus/types';
 import { assembleCorpus, canonicalJson, computeVersion } from './corpus';
 import { extractSections } from './html';
-import azimuthCorpusPlugin, { CORPUS_FILE_NAME, findMissingContent, type RequiredContent } from './index';
+import azimuthCorpusPlugin, { type AzimuthCorpusOptions, CORPUS_FILE_NAME, findMissingContent, type RequiredContent } from './index';
 import { loadOpenApiSpecs, REDOC_PLUGIN_NAME, type RedocPluginLike } from './openapi';
 import { normalizePath, stripBaseUrl } from './paths';
 import type { AzimuthCorpus, CorpusPage } from './types';
@@ -224,9 +224,20 @@ describe('postBuild', () => {
   const doc = (permalink: string, extra: Record<string, unknown> = {}) => ({ title: 'Title', permalink, frontMatter: {}, ...extra });
 
   async function build(docs: ReturnType<typeof doc>[], requiredContent: RequiredContent[] = [], trailingSlash?: boolean): Promise<AzimuthCorpus> {
+    return runPostBuild(docs, { [trailingSlash === false ? 'docs/a.html' : 'docs/a/index.html']: article('<p>Page A</p>') }, { requiredContent }, trailingSlash);
+  }
+
+  async function runPostBuild(
+    docs: ReturnType<typeof doc>[],
+    files: Record<string, string>,
+    pluginOptions?: AzimuthCorpusOptions,
+    trailingSlash?: boolean,
+  ): Promise<AzimuthCorpus> {
     const site = tempSite();
     const outDir = path.join(site, 'build');
-    writeFile(outDir, trailingSlash === false ? 'docs/a.html' : 'docs/a/index.html', article('<p>Page A</p>'));
+    for (const [file, html] of Object.entries(files)) {
+      writeFile(outDir, file, html);
+    }
     const props = {
       outDir,
       siteDir: site,
@@ -237,7 +248,7 @@ describe('postBuild', () => {
         redoc('static/openapi/elevation-openapi.yaml', '/docs/dem/api'),
       ],
     } as unknown as Parameters<NonNullable<Plugin['postBuild']>>[0];
-    await azimuthCorpusPlugin({} as LoadContext, { requiredContent }).postBuild!(props);
+    await azimuthCorpusPlugin({} as LoadContext, pluginOptions).postBuild!(props);
     return JSON.parse(fs.readFileSync(path.join(outDir, CORPUS_FILE_NAME), 'utf8')) as AzimuthCorpus;
   }
 
@@ -267,6 +278,28 @@ describe('postBuild', () => {
   it('fails when known content is missing from the corpus', async () => {
     await build([doc('/developer-portal/docs/a/')], [{ path: '/docs/a', text: 'Page A' }]);
     await assert.rejects(build([doc('/developer-portal/docs/a/')], [{ path: '/docs/a', text: 'Page B' }]), /known content is missing from the corpus: "Page B" on \/docs\/a/);
+  });
+
+  it('checks REQUIRED_CONTENT when no requiredContent option is given', async () => {
+    const raster = '/docs/MapColonies/Raster/Guides/raster-getting-started';
+    const threeD = '/docs/MapColonies/3D/Guides/3d-getting-started';
+    const fetchAllTab = (content: string) =>
+      article(
+        '<div class="tabs-container"><ul role="tablist" class="tabs"><li role="tab" aria-selected="true">Specific Layer</li><li role="tab">Fetch All Layers (Pagination)</li></ul>' +
+          `<div class="margin-top--md"><div role="tabpanel"><p>one layer</p></div><div role="tabpanel" hidden=""><p>${escapeHtml(content)}</p></div></div></div>`,
+      );
+    const run = (rasterContent: string) =>
+      runPostBuild([doc(`/developer-portal${raster}/`), doc(`/developer-portal${threeD}/`)], {
+        [`${raster}/index.html`]: fetchAllTab(rasterContent),
+        [`${threeD}/index.html`]: fetchAllTab('<csw:GetRecords maxRecords="200">'),
+      });
+
+    await run('You can enquire all raster products');
+    await assert.rejects(run('another sentence'), (error: Error) => {
+      assert.match(error.message, /known content is missing from the corpus: "You can enquire all raster products" on \/docs\/MapColonies\/Raster\/Guides\/raster-getting-started in tab/);
+      assert.doesNotMatch(error.message, /3d-getting-started/);
+      return true;
+    });
   });
 });
 
