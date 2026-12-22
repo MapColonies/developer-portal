@@ -9,7 +9,10 @@ const MARKER = /\[(\d{1,3})\]/g;
 // an index like `values[1]` follows an identifier; the engine's prompt puts citations after a sentence instead
 const WORD_CHAR = /[A-Za-z0-9_]/;
 
-/** The spans of link labels `[...]` that are followed by `(`, so a marker inside one is not linked again. */
+/**
+ * The spans of link labels `[...]` that are followed by `(`, so a marker inside one is not linked again. `text` is one
+ * paragraph with its code spans blanked out, so a label may contain code or wrap onto the next line.
+ */
 function linkLabelSpans(text: string): Array<[number, number]> {
   const spans: Array<[number, number]> = [];
   const open: number[] = [];
@@ -28,21 +31,27 @@ function linkLabelSpans(text: string): Array<[number, number]> {
   return spans;
 }
 
-function linkMarkers(text: string, byId: Map<number, Source>): string {
-  const labels = linkLabelSpans(text);
-  return text.replace(MARKER, (match, digits: string, offset: number, whole: string) => {
+const CODE_SPAN = /`+[^`]*`+/g;
+
+function linkMarkers(paragraph: string, byId: Map<number, Source>): string {
+  const code = Array.from(paragraph.matchAll(CODE_SPAN), (m): [number, number] => [m.index ?? 0, (m.index ?? 0) + m[0].length]);
+  const masked = code.reduce((text, [start, end]) => text.slice(0, start) + ' '.repeat(end - start) + text.slice(end), paragraph);
+  const labels = linkLabelSpans(masked);
+  return paragraph.replace(MARKER, (match, digits: string, offset: number) => {
     const source = byId.get(Number(digits));
     if (!source) {
       return match;
     }
-    const before = whole[offset - 1] ?? '';
-    const after = whole[offset + match.length];
+    const before = paragraph[offset - 1] ?? '';
+    const after = paragraph[offset + match.length];
     // already a link text `[1](...)`, a definition `[1]: ...`, an escaped `\[1]` or an image `![1]`
     // (adjacent markers like `[1][2]` are both converted)
-    if (before === '\\' || before === '!' || after === '(' || (after === ':' && offset === 0) || WORD_CHAR.test(before)) {
+    const atLineStart = before === '' || before === '\n';
+    if (before === '\\' || before === '!' || after === '(' || (after === ':' && atLineStart) || WORD_CHAR.test(before)) {
       return match;
     }
-    if (labels.some(([start, end]) => start < offset && offset + match.length <= end)) {
+    const inside = ([start, end]: [number, number]): boolean => start < offset && offset + match.length <= end;
+    if (code.some(([start, end]) => start <= offset && offset < end) || labels.some(inside)) {
       return match;
     }
     return `[\\[${digits}\\]](${toDestination(source.url)})`;
@@ -60,30 +69,33 @@ export function linkCitationMarkers(markdown: string, sources: readonly Source[]
   }
   const byId = new Map(sources.map((source) => [source.id, source]));
   const out: string[] = [];
+  let paragraph: string[] = [];
+  const flush = (): void => {
+    if (paragraph.length > 0) {
+      out.push(linkMarkers(paragraph.join('\n'), byId));
+      paragraph = [];
+    }
+  };
   let fence: string | null = null;
   for (const line of markdown.split('\n')) {
     const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-    if (fence === null) {
-      if (fenceMatch) {
-        fence = fenceMatch[1];
-        out.push(line);
-        continue;
-      }
-    } else {
+    if (fence !== null) {
       // a closing fence uses the same character and is at least as long as the opening one
       if (fenceMatch && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length) {
         fence = null;
       }
       out.push(line);
-      continue;
+    } else if (fenceMatch) {
+      flush();
+      fence = fenceMatch[1];
+      out.push(line);
+    } else if (line.trim() === '') {
+      flush();
+      out.push(line);
+    } else {
+      paragraph.push(line);
     }
-    // outside fences: leave `inline code` spans alone
-    out.push(
-      line
-        .split(/(`+[^`]*`+)/)
-        .map((part, index) => (index % 2 === 1 ? part : linkMarkers(part, byId)))
-        .join('')
-    );
   }
+  flush();
   return out.join('\n');
 }
