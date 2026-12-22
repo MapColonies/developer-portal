@@ -1,5 +1,6 @@
 import React, { isValidElement, useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
+import { toString } from 'hast-util-to-string';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from '@theme/CodeBlock';
 import { linkCitationMarkers } from './citations';
@@ -31,19 +32,6 @@ function decoded(url: string): string {
   }
 }
 
-function textOf(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') {
-    return String(node);
-  }
-  if (Array.isArray(node)) {
-    return node.map(textOf).join('');
-  }
-  if (isValidElement<{ children?: ReactNode }>(node)) {
-    return textOf(node.props.children);
-  }
-  return '';
-}
-
 /**
  * Renders the model's Markdown. No raw HTML is ever interpreted (react-markdown escapes it, and no rehype-raw
  * is installed). Links survive only when resolveLink() allows them; images are never fetched.
@@ -56,13 +44,13 @@ export default function Markdown({ text, sources, siteUrl, baseUrl }: MarkdownPr
 
   const components = useMemo<Components>(
     () => ({
-      a({ href, children }) {
+      a({ href, children, node }) {
         const link = resolveLink(href, linkContext);
         if (link === null) {
           return <span>{children}</span>;
         }
         const source = href === undefined ? undefined : sources.find((s) => decoded(s.url) === decoded(href));
-        const isMarker = CITATION_TEXT.test(textOf(children));
+        const isMarker = CITATION_TEXT.test(node ? toString(node) : '');
         const props = {
           className: isMarker ? styles.citationMarker : undefined,
           'aria-label': isMarker && source ? `Source ${source.id}: ${source.title}` : undefined,
@@ -77,14 +65,14 @@ export default function Markdown({ text, sources, siteUrl, baseUrl }: MarkdownPr
       img({ alt }) {
         return <span>{alt}</span>;
       },
-      pre({ children }) {
+      pre({ children, node }) {
         const code = React.Children.toArray(children).find((child) => isValidElement(child));
         const props = isValidElement<{ className?: string; children?: ReactNode }>(code) ? code.props : {};
         const language = /language-([^\s]+)/.exec(props.className ?? '')?.[1];
         return (
           // code is always left-to-right, even inside a right-to-left message
           <div dir="ltr" className={styles.code}>
-            <CodeBlock language={language}>{textOf(props.children).replace(/\n$/, '')}</CodeBlock>
+            <CodeBlock language={language}>{(node ? toString(node) : '').replace(/\n$/, '')}</CodeBlock>
           </div>
         );
       },
