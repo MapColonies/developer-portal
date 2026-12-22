@@ -1,6 +1,5 @@
 import { addLeadingSlash, removeTrailingSlash } from '@docusaurus/utils-common';
 
-/** Normalizes a route to a leading slash and no trailing slash (the root stays `/`). */
 export function normalizePath(route: string): string {
   return addLeadingSlash(removeTrailingSlash(route));
 }
