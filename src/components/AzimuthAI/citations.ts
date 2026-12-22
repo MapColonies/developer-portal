@@ -31,7 +31,8 @@ function linkLabelSpans(text: string): Array<[number, number]> {
   return spans;
 }
 
-const CODE_SPAN = /`+[^`]*`+/g;
+// a code span closes only with a backtick run as long as the one that opened it
+const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
 
 function linkMarkers(paragraph: string, byId: Map<number, Source>): string {
   const code = Array.from(paragraph.matchAll(CODE_SPAN), (m): [number, number] => [m.index ?? 0, (m.index ?? 0) + m[0].length]);

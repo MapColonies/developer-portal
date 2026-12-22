@@ -244,6 +244,13 @@ describe('linkCitationMarkers', () => {
     assert.equal(linkCitationMarkers('Use `a[` then [1] and `](x)`.', sources), `Use \`a[\` then ${one} and \`](x)\`.`);
   });
 
+  it('closes a code span only with a backtick run as long as the opening one', () => {
+    const one = `[\\[1\\]](<${SOURCE.url}>)`;
+    const text = 'Use `` a ` [1] `` here.';
+    assert.equal(linkCitationMarkers(text, sources), text);
+    assert.equal(linkCitationMarkers('Use `` a ` b `` and [1].', sources), `Use \`\` a \` b \`\` and ${one}.`);
+  });
+
   it('still links a marker after a link or after an unclosed bracket', () => {
     const one = `[\\[1\\]](<${SOURCE.url}>)`;
     assert.equal(linkCitationMarkers('Read [the guide](https://docs.example/b) [1].', sources), `Read [the guide](https://docs.example/b) ${one}.`);
