@@ -3,7 +3,6 @@ import { isSuggestedRequestLabel } from './suggested';
 
 export type TextDirection = 'ltr' | 'rtl';
 
-/** a letter of a right-to-left script (Hebrew, Arabic, Syriac, Thaana, N'Ko, ...) */
 const RTL_LETTER =
   /^[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}]$/u;
 const LETTER = /^\p{L}$/u;
@@ -15,7 +14,6 @@ const LRM = '‎';
 const WORD = /[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*/gu;
 
 interface Tally {
-  /** direction of the first strong character */
   first?: TextDirection;
   /** the first strong character is an explicit LRM/RLM mark */
   explicit: boolean;
@@ -52,7 +50,7 @@ function tally(text: string): Tally {
   return { first, explicit, words, rtlWords };
 }
 
-/** below this many words, a text that opens with a left-to-right word is too short to outvote the fallback */
+/** below this many words, text still arriving that opens with a left-to-right word keeps the fallback */
 const MIN_WORDS = 4;
 
 function decide({ first, explicit, words, rtlWords }: Tally, fallback?: TextDirection, partial = false): TextDirection {
@@ -72,22 +70,16 @@ function decide({ first, explicit, words, rtlWords }: Tally, fallback?: TextDire
 }
 
 /**
- * Direction of plain text. The first strong character decides, as in the Unicode bidi algorithm and `dir="auto"`:
- * the first letter of a right-to-left script gives 'rtl', any other letter 'ltr' (an explicit LRM/RLM mark counts as
- * strong too). One exception: text that opens with a left-to-right word but is mostly right-to-left, such as a
- * Hebrew sentence that starts with an English identifier ("WMTS לא מחזיר תמונות"), is 'rtl' when strictly more than
- * half of its words are right-to-left. Digits, punctuation and symbols are neutral; text without any strong
- * character is 'ltr'.
+ * The first strong character decides, as with `dir="auto"`, except that text opening with a left-to-right word is
+ * 'rtl' when strictly more than half of its words are right-to-left ("WMTS לא מחזיר תמונות").
  */
 export function detectDirection(text: string): TextDirection {
   return decide(tally(text));
 }
 
 /**
- * Removes what is not prose from Markdown, so that it cannot decide the direction: fenced code (an unclosed fence,
- * as in a half-streamed answer, runs to the end), inline code, link destinations, bare URLs, `[n]` citation markers
- * and the English label line of a Suggested request. A Hebrew answer that opens with a code block or a link still
- * reads as Hebrew.
+ * Removes what is not prose, so a Hebrew answer that opens with code or a link still reads as Hebrew. An unclosed
+ * fence, as in a half-streamed answer, runs to the end.
  */
 export function proseOf(markdown: string): string {
   const lines: string[] = [];
@@ -157,19 +149,12 @@ function outsideListsAndTables(prose: string): string {
 }
 
 export interface DirectionOptions {
-  /**
-   * The direction to keep while the text cannot tell yet: fewer than MIN_WORDS words after an opening left-to-right
-   * word, or as many right-to-left words as left-to-right ones. For an answer, its question's direction.
-   */
+  /** for an answer, its question's direction */
   fallback?: TextDirection;
   /** more text is on its way (a streaming answer), so a short or list-only start keeps the fallback */
   partial?: boolean;
 }
 
-/**
- * Direction of one chat message (an answer in Markdown, or a plain question): see detectDirection, on its prose
- * outside lists and tables (or on all of it when nothing else is left), with the fallback rules of DirectionOptions.
- */
 export function detectMessageDirection(markdown: string, { fallback, partial = false }: DirectionOptions = {}): TextDirection {
   const prose = proseOf(markdown);
   const outside = tally(outsideListsAndTables(prose));
@@ -180,9 +165,7 @@ export function detectMessageDirection(markdown: string, { fallback, partial = f
 }
 
 export interface ChatDirections {
-  /** by message id */
   messages: Map<string, TextDirection>;
-  /** the question box */
   draft: TextDirection;
 }
 
