@@ -49,7 +49,7 @@ If you are using GitHub pages for hosting, this command is a convenient way to b
 
 Every build also writes `azimuth-corpus.json` into the build root (local plugin in `plugins/azimuth-corpus/`), so it is published to GitHub Pages with each portal release, e.g. `https://mapcolonies.github.io/developer-portal/azimuth-corpus.json`. The AzimuthAI chatbot ingests it instead of Docusaurus's lunr search index, which drops non-default tabs, browser-rendered components and the structure of code blocks.
 
-The plugin parses the server-rendered HTML of every doc page (all tab panels are in it, hidden or not) and reuses the OpenAPI specs that `redocusaurus` has already parsed and bundled. The TypeScript contract is in [`plugins/azimuth-corpus/types.ts`](plugins/azimuth-corpus/types.ts):
+The plugin parses the server-rendered HTML of every listed doc page (drafts and `unlisted` docs are skipped; all tab panels are in the HTML, hidden or not) and reuses the OpenAPI specs that `redocusaurus` has already parsed and bundled. The TypeScript contract is in [`plugins/azimuth-corpus/types.ts`](plugins/azimuth-corpus/types.ts):
 
 - `schemaVersion: 1`. Consumers must reject unknown versions.
 - `version`: sha256 of the canonical JSON of `{ pages, openapi }`. It changes if and only if the content changes (`generatedAt` is not part of it), so consumers can skip a re-ingest when it is unchanged.
