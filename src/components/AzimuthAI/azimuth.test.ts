@@ -500,6 +500,17 @@ describe('detectMessageDirection', () => {
     assert.equal(detectMessageDirection('**WMTS** is a tile service, see שירות'), 'ltr');
   });
 
+  it('ignores indented code like fenced code', () => {
+    assert.equal(detectMessageDirection('    GET /layers HTTP/1.1\n\nהבקשה מחזירה רשימה'), 'rtl');
+    assert.equal(detectMessageDirection('WMTS מחזיר את השכבות:\n\n    GET /layers HTTP/1.1\n    Host: api.example.test'), 'rtl');
+    assert.equal(detectMessageDirection('הנה הבקשה:\n\n\tGET /layers HTTP/1.1'), 'rtl');
+    assert.equal(proseOf('Here is how:\n\n    GET /layers\n\nDone').replace(/\s+/g, ' ').trim(), 'Here is how: Done');
+  });
+
+  it('keeps an indented line that continues a paragraph', () => {
+    assert.equal(proseOf('first line\n    second line').replace(/\s+/g, ' ').trim(), 'first line second line');
+  });
+
   it('does not let tilde or longer fences end early', () => {
     assert.equal(proseOf('~~~\nא\n```\nב\n~~~\nok').trim(), 'ok');
     assert.equal(proseOf('````\nא\n```\nב\n````\nok').trim(), 'ok');
@@ -594,6 +605,14 @@ describe('direction while text arrives', () => {
     assert.equal(detectMessageDirection('Use the get_layer_list endpoint, see שירות', { fallback: 'rtl' }), 'ltr');
   });
 
+  it('lets a finished text with a clear majority decide, and the fallback only break a tie', () => {
+    assert.equal(detectMessageDirection('What is WMS?', { fallback: 'rtl' }), 'ltr');
+    assert.equal(detectMessageDirection('WMTS לא עובד?', { fallback: 'ltr' }), 'rtl');
+    assert.equal(detectMessageDirection('WMTS שירות', { fallback: 'rtl' }), 'rtl');
+    assert.equal(detectMessageDirection('WMTS שירות', { fallback: 'ltr' }), 'ltr');
+    assert.equal(detectMessageDirection('', { fallback: 'rtl' }), 'rtl');
+  });
+
   it('decides as before when there is no question to fall back on', () => {
     assert.equal(detectMessageDirection('Hello שלום'), 'ltr');
     assert.equal(detectMessageDirection('WMTS'), 'ltr');
@@ -627,13 +646,23 @@ describe('chatDirections', () => {
     assert.equal(english.messages.get('a1'), 'ltr');
   });
 
-  it('keeps the question box in the last question direction while a question is typed, and matches the sent bubble', () => {
+  it('matches the sent bubble while a question is typed, keeping the last question direction on a tie', () => {
     const before = [question('q1', 'מה זה WMTS?'), answer('a1', 'WMTS הוא שירות אריחים')];
-    for (const draft of wordByWord('WMTS GetCapabilities מחזיר את רשימת השכבות')) {
-      const directions = chatDirections(before, draft);
-      assert.equal(directions.draft, 'rtl', draft);
-      assert.equal(chatDirections([...before, question('q2', draft)], '').messages.get('q2'), directions.draft, draft);
-    }
+    const steps = wordByWord('WMTS GetCapabilities מחזיר את רשימת השכבות');
+    const drafts = steps.map((draft) => chatDirections(before, draft).draft);
+    assert.deepEqual(drafts, ['ltr', 'ltr', 'ltr', 'rtl', 'rtl', 'rtl']);
+    steps.forEach((draft, i) => {
+      assert.equal(chatDirections([...before, question('q2', draft)], '').messages.get('q2'), drafts[i], draft);
+    });
+    assert.equal(chatDirections(before, '').draft, 'rtl');
+  });
+
+  it('gives a short English question after a Hebrew exchange ltr, and the reverse rtl', () => {
+    const hebrew = [question('q1', 'מה זה WMTS?'), answer('a1', 'WMTS הוא שירות')];
+    assert.equal(chatDirections([...hebrew, question('q2', 'What is WMS?')], '').messages.get('q2'), 'ltr');
+    assert.equal(chatDirections(hebrew, 'What is WMS?').draft, 'ltr');
+    const english = [question('q1', 'What is WMTS?'), answer('a1', 'A tile service.')];
+    assert.equal(chatDirections([...english, question('q2', 'WMTS לא עובד?')], '').messages.get('q2'), 'rtl');
   });
 
   it('is ltr for an English conversation and an empty question box', () => {

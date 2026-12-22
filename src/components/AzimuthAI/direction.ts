@@ -60,7 +60,7 @@ function decide({ first, explicit, words, rtlWords }: Tally, fallback?: TextDire
     return first ?? 'ltr';
   }
   if (fallback !== undefined) {
-    if (words < MIN_WORDS || rtlWords * 2 === words) {
+    if (rtlWords * 2 === words || (partial && words < MIN_WORDS)) {
       return fallback;
     }
     // English words often lead a Hebrew answer ("Elevation API v2 מחזיר"); the majority only settles later
@@ -92,6 +92,9 @@ export function detectDirection(text: string): TextDirection {
 export function proseOf(markdown: string): string {
   const lines: string[] = [];
   let fence: string | null = null;
+  let afterBlank = true;
+  let inList = false;
+  let inIndentedCode = false;
   for (const line of markdown.split('\n')) {
     const match = /^ {0,3}(`{3,}|~{3,})/.exec(line);
     if (fence === null) {
@@ -99,8 +102,19 @@ export function proseOf(markdown: string): string {
         fence = match[1];
         continue;
       }
+      const blank = line.trim() === '';
+      if (!blank) {
+        // as in CommonMark, an indented line after a blank one is code, unless it continues a list item
+        inIndentedCode = INDENTED_CODE.test(line) && (inIndentedCode || (afterBlank && !inList));
+      }
+      if (LIST_ITEM.test(line)) {
+        inList = true;
+      } else if (!blank && !INDENTED.test(line)) {
+        inList = false;
+      }
+      afterBlank = blank;
       // the engine writes the label in bold
-      if (!isSuggestedRequestLabel(line.replace(/\*\*/g, ''))) {
+      if (!inIndentedCode && !isSuggestedRequestLabel(line.replace(/\*\*/g, ''))) {
         lines.push(line);
       }
     } else if (match && match[1][0] === fence[0] && match[1].length >= fence.length) {
@@ -118,6 +132,7 @@ export function proseOf(markdown: string): string {
 const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
 const TABLE_ROW = /^ {0,3}\|/;
 const INDENTED = /^(?: {2,}|\t)/;
+const INDENTED_CODE = /^(?: {4}|\t)/;
 
 /**
  * Drops list items (with their indented continuation lines) and table rows. A Hebrew answer often opens with a list
