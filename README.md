@@ -47,7 +47,7 @@ If you are using GitHub pages for hosting, this command is a convenient way to b
 
 ### AzimuthAI corpus (`azimuth-corpus.json`)
 
-Every build also writes `azimuth-corpus.json` into the build root (local plugin in `plugins/azimuth-corpus/`), so it is published to GitHub Pages with each portal release, e.g. `https://mapcolonies.github.io/developer-portal/azimuth-corpus.json`. The AzimuthAI chatbot ingests it instead of Docusaurus's lunr search index, which drops non-default tabs, browser-rendered components and the structure of code blocks.
+Every build also writes `azimuth-corpus.json` into the build root (local plugin in `plugins/azimuth-corpus/`), so it is served wherever the site is: the deploy workflow republishes it to GitHub Pages on every push to `master` that changes the site (e.g. `https://mapcolonies.github.io/developer-portal/azimuth-corpus.json`), and the Docker image serves it at the site root (`/azimuth-corpus.json`). The AzimuthAI chatbot ingests it instead of Docusaurus's lunr search index, which drops non-default tabs, browser-rendered components and the structure of code blocks.
 
 The plugin parses the server-rendered HTML of every listed doc page (drafts and `unlisted` docs are skipped; all tab panels are in the HTML, hidden or not) and reuses the OpenAPI specs that `redocusaurus` has already parsed and bundled. The TypeScript contract is in [`plugins/azimuth-corpus/types.ts`](plugins/azimuth-corpus/types.ts):
 
