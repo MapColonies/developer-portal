@@ -15,7 +15,7 @@ $ export PLAYGROUND_URL=https://sandcastle.cesium.com/ PUZZLE_URL=https://cptsch
 $ npm start
 ```
 
-The navbar links come from these four variables, and the site config fails to load without them. The values above are the ones the GitHub Pages deploy uses.
+The navbar links come from these four variables, and the site config fails to load without them, so `npm start`, `npm run build` and the deploy commands below all need them set in your shell. The values above are the ones the GitHub Pages deploy uses; the Docker image sets placeholders of its own.
 
 This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
 
