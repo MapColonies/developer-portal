@@ -40,6 +40,11 @@ describe('Markdown', () => {
     assert.match(html, /<a href="\/docs\/c#x" data-router-link="">c<\/a>/);
   });
 
+  it('passes the text of a fenced code block, without its trailing newline, to the code block', () => {
+    const html = markdown('```http\nGET /layers?x=1&y=2 HTTP/1.1\nAccept: */*\n```');
+    assert.match(html, /<pre data-language="http"><code>GET \/layers\?x=1&amp;y=2 HTTP\/1\.1\nAccept: \*\/\*<\/code><\/pre>/);
+  });
+
   it('keeps static files of the portal as plain links', () => {
     const html = markdown('[spec](/developer-portal/openapi/dem.yaml)');
     assert.match(html, /<a href="\/developer-portal\/openapi\/dem.yaml" rel="noopener noreferrer">spec<\/a>/);
