@@ -212,6 +212,32 @@ describe('linkCitationMarkers', () => {
     assert.equal(linkCitationMarkers('see [1', sources), 'see [1');
   });
 
+  it('leaves an index right after a word alone', () => {
+    const text = 'Set x to values[1] first, then rows_2[2] and a9[1].';
+    assert.equal(linkCitationMarkers(text, sources), text);
+  });
+
+  it('still links markers after punctuation, a space, another marker or Hebrew text', () => {
+    const one = `[\\[1\\]](<${SOURCE.url}>)`;
+    const two = `[\\[2\\]](<${SOURCE_2.url}>)`;
+    assert.equal(linkCitationMarkers('Done.[1] Next [2]', sources), `Done.${one} Next ${two}`);
+    assert.equal(linkCitationMarkers('(see [1])[2]', sources), `(see ${one})${two}`);
+    assert.equal(linkCitationMarkers('[1] first', sources), `${one} first`);
+    assert.equal(linkCitationMarkers('השתמשו בגובה[1]', sources), `השתמשו בגובה${one}`);
+  });
+
+  it('leaves a marker inside a link label alone, so the outer link survives', () => {
+    const text = 'Read [the guide [1]](https://docs.example/b) and [nested [x] [2]](/docs/api).';
+    assert.equal(linkCitationMarkers(text, sources), text);
+  });
+
+  it('still links a marker after a link or after an unclosed bracket', () => {
+    const one = `[\\[1\\]](<${SOURCE.url}>)`;
+    assert.equal(linkCitationMarkers('Read [the guide](https://docs.example/b) [1].', sources), `Read [the guide](https://docs.example/b) ${one}.`);
+    assert.equal(linkCitationMarkers('a [note [1] b', sources), `a [note ${one} b`);
+    assert.equal(linkCitationMarkers('[x] [1]', sources), `[x] ${one}`);
+  });
+
   it('escapes characters that would break the link destination', () => {
     const odd: Source = { ...SOURCE, url: 'https://mapcolonies.github.io/a b>c' };
     assert.equal(linkCitationMarkers('[1]', [odd]), '[\\[1\\]](<https://mapcolonies.github.io/a%20b%3Ec>)');

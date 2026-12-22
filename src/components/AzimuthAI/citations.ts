@@ -6,18 +6,43 @@ function toDestination(url: string): string {
 }
 
 const MARKER = /\[(\d{1,3})\]/g;
+// an index like `values[1]` follows an identifier; the engine's prompt puts citations after a sentence instead
+const WORD_CHAR = /[A-Za-z0-9_]/;
+
+/** The spans of link labels `[...]` that are followed by `(`, so a marker inside one is not linked again. */
+function linkLabelSpans(text: string): Array<[number, number]> {
+  const spans: Array<[number, number]> = [];
+  const open: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\') {
+      i++;
+    } else if (text[i] === '[') {
+      open.push(i);
+    } else if (text[i] === ']') {
+      const start = open.pop();
+      if (start !== undefined && text[i + 1] === '(') {
+        spans.push([start, i]);
+      }
+    }
+  }
+  return spans;
+}
 
 function linkMarkers(text: string, byId: Map<number, Source>): string {
+  const labels = linkLabelSpans(text);
   return text.replace(MARKER, (match, digits: string, offset: number, whole: string) => {
     const source = byId.get(Number(digits));
     if (!source) {
       return match;
     }
-    const before = whole[offset - 1];
+    const before = whole[offset - 1] ?? '';
     const after = whole[offset + match.length];
     // already a link text `[1](...)`, a definition `[1]: ...`, an escaped `\[1]` or an image `![1]`
     // (adjacent markers like `[1][2]` are both converted)
-    if (before === '\\' || before === '!' || after === '(' || (after === ':' && offset === 0)) {
+    if (before === '\\' || before === '!' || after === '(' || (after === ':' && offset === 0) || WORD_CHAR.test(before)) {
+      return match;
+    }
+    if (labels.some(([start, end]) => start < offset && offset + match.length <= end)) {
       return match;
     }
     return `[\\[${digits}\\]](${toDestination(source.url)})`;
