@@ -69,6 +69,14 @@ describe('Markdown', () => {
     const html = markdown('Query the DEM [1].', [SOURCE]);
     assert.match(html, /<a href="\/docs\/dem#usage" data-router-link="" class="citationMarker" aria-label="Source 1: Elevation" title="Elevation">\[1\]<\/a>/);
   });
+
+  it('labels a marker whose source URL has a Hebrew heading anchor or a space', () => {
+    const hebrew: Source = { ...SOURCE, url: `${SITE_URL}/developer-portal/docs/dem#שימוש` };
+    const spaced: Source = { id: 2, title: 'Guide', url: `${SITE_URL}/developer-portal/docs/a b`, kind: 'page' };
+    const html = markdown('Query the DEM [1] as the guide says [2].', [hebrew, spaced]);
+    assert.match(html, /<a href="\/docs\/dem#%D7%A9%D7%99%D7%9E%D7%95%D7%A9" [^>]*aria-label="Source 1: Elevation" title="Elevation">\[1\]<\/a>/);
+    assert.match(html, /<a href="\/docs\/a%20b" [^>]*aria-label="Source 2: Guide" title="Guide">\[2\]<\/a>/);
+  });
 });
 
 describe('SiteLink', () => {
