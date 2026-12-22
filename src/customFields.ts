@@ -19,5 +19,10 @@ export type CustomFields = {
         puzzle: string,
         telemetry?: string
     },
+    azimuth: {
+        enabled: boolean,
+        // base URL of the AzimuthAI engine, without a trailing path
+        endpoint: string,
+    },
 };
   

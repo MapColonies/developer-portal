@@ -33,6 +33,11 @@ const config: Config = {
       puzzle: process.env.PUZZLE_URL,
       telemetry: process.env.TELEMETRY_URL,
     },
+    // PR previews and the Dockerfile never set AZIMUTH_ENABLED, so only the GitHub Pages deploy can turn the widget on.
+    azimuth: {
+      enabled: process.env.AZIMUTH_ENABLED === 'true',
+      endpoint: process.env.AZIMUTH_ENDPOINT ?? '',
+    },
   },
   presets: [
     [

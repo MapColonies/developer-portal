@@ -11,8 +11,11 @@ $ npm install
 ### Local Development
 
 ```
+$ export PLAYGROUND_URL=https://sandcastle.cesium.com/ PUZZLE_URL=https://cptschnitz.github.io/map-tile-puzzle/ CATALOG_APPLICATION_URL=https://github.com/MapColonies YAHALOM_APPLICATION_URL=https://placeholder.com
 $ npm start
 ```
+
+The navbar links come from these four variables, and the site config fails to load without them, so `npm start`, `npm run build` and the deploy commands below all need them set in your shell. The values above are the ones the GitHub Pages deploy uses; the Docker image sets placeholders of its own.
 
 This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
 
@@ -65,4 +68,24 @@ Known gaps: content that only exists in the browser is not in the server-rendere
 
 The build fails when known content that the lunr index drops is missing from the corpus, so a Docusaurus or theme markup change cannot publish an incomplete file. The strings are listed in `REQUIRED_CONTENT` in `plugins/azimuth-corpus/index.ts`; update them when the docs they quote change.
 
-Run the plugin's tests with `npm test`.
+Run the plugin's and the widget's unit tests with `npm test`. The widget's React components are rendered statically with `react-dom/server`; `test-support/` stubs the Docusaurus-only imports and CSS for them.
+
+### AzimuthAI chat widget
+
+The portal can show a "MapColonies AzimuthAI" chat widget (launcher button plus chat panel, `src/components/AzimuthAI/`, mounted from `src/theme/Root.js`). It is **off unless the build opts in**:
+
+| Variable | Meaning |
+|---|---|
+| `AZIMUTH_ENABLED` | `true` turns the widget on. Anything else, or unset, means the widget is not rendered (its code is still part of the bundle). |
+| `AZIMUTH_ENDPOINT` | Base URL of the AzimuthAI engine, e.g. `https://azimuth.example`; the widget POSTs to `${AZIMUTH_ENDPOINT}/v1/chat` (SSE). The widget also stays off when this is empty. |
+
+Only the GitHub Pages deploy (`.github/workflows/deploy.yaml`, currently `AZIMUTH_ENABLED: 'false'`) may enable it. PR previews and the Dockerfile/Helm copy never set it, so it stays off there.
+
+To try it locally against an engine on port 8080:
+
+```
+$ PLAYGROUND_URL=https://sandcastle.cesium.com/ PUZZLE_URL=https://cptschnitz.github.io/map-tile-puzzle/ CATALOG_APPLICATION_URL=https://github.com/MapColonies YAHALOM_APPLICATION_URL=https://placeholder.com AZIMUTH_ENABLED=true AZIMUTH_ENDPOINT=http://localhost:8080 npm start -- --port 3000
+```
+
+The engine must allow the portal's origin in its CORS configuration. The widget renders the answer as Markdown without raw HTML, only links to the portal's own origin (everything else is shown as plain text), and lists the cited pages under each finished answer.
+
