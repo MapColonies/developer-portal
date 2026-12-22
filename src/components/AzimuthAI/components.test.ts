@@ -67,7 +67,7 @@ describe('Markdown', () => {
 
   it('turns a [n] marker into a labelled link to the cited source', () => {
     const html = markdown('Query the DEM [1].', [SOURCE]);
-    assert.match(html, /<a href="\/docs\/dem#usage" data-router-link="" class="citationMarker" aria-label="Source 1: Elevation" title="Elevation">\[1\]<\/a>/);
+    assert.match(html, /<a href="\/docs\/dem#usage" data-router-link="" class="citationMarker" dir="ltr" aria-label="Source 1: Elevation" title="Elevation">\[1\]<\/a>/);
   });
 
   it('labels a marker whose source URL has a Hebrew heading anchor or a space', () => {
@@ -107,6 +107,7 @@ describe('ChatPanel', () => {
     renderToStaticMarkup(
       h(AssistantBubble, {
         message: { id: 'a1', role: 'assistant', text: '', status: 'waiting', sources: [], citations: [], ...message },
+        dir: 'ltr',
         siteUrl: SITE_URL,
         baseUrl: BASE_URL,
       })
@@ -133,9 +134,9 @@ describe('ChatPanel', () => {
       citations: [SOURCE, { id: 2, title: 'Elsewhere', url: 'https://evil.example/x', kind: 'page' }],
       outcome: 'answered',
     });
-    assert.match(html, /<section class="citations" aria-label="Sources">/);
+    assert.match(html, /<section class="citations" aria-label="Sources" dir="ltr">/);
     assert.match(html, /<a href="\/docs\/dem#usage" data-router-link="">Elevation<\/a>/);
-    assert.match(html, /<span>Elsewhere<\/span>/);
+    assert.match(html, /<span dir="auto">Elsewhere<\/span>/);
     assert.doesNotMatch(html, /evil\.example/);
   });
 
