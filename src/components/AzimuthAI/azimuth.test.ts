@@ -231,6 +231,19 @@ describe('linkCitationMarkers', () => {
     assert.equal(linkCitationMarkers(text, sources), text);
   });
 
+  it('leaves a marker alone in a link label that has inline code or wraps onto the next line', () => {
+    const code = 'Read [the `x` guide [1]](https://docs.example/b).';
+    assert.equal(linkCitationMarkers(code, sources), code);
+    const wrapped = 'Read [the long\nguide [1]](https://docs.example/b) and [more\n[2]](/docs/api).';
+    assert.equal(linkCitationMarkers(wrapped, sources), wrapped);
+  });
+
+  it('does not carry a bracket across a paragraph break or out of inline code', () => {
+    const one = `[\\[1\\]](<${SOURCE.url}>)`;
+    assert.equal(linkCitationMarkers('a [note\n\nsee [1] then](x)', sources), `a [note\n\nsee ${one} then](x)`);
+    assert.equal(linkCitationMarkers('Use `a[` then [1] and `](x)`.', sources), `Use \`a[\` then ${one} and \`](x)\`.`);
+  });
+
   it('still links a marker after a link or after an unclosed bracket', () => {
     const one = `[\\[1\\]](<${SOURCE.url}>)`;
     assert.equal(linkCitationMarkers('Read [the guide](https://docs.example/b) [1].', sources), `Read [the guide](https://docs.example/b) ${one}.`);
