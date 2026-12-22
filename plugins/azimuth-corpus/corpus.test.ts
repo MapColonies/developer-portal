@@ -1,4 +1,3 @@
-// Run with `npm test`. Uses the node:test runner; jiti (already a Docusaurus dependency) compiles the TypeScript.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

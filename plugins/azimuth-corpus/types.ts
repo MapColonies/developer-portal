@@ -61,12 +61,11 @@ export interface CorpusCodeBlock {
 export interface CorpusOpenApiSpec {
   /** Stable id from the file name, e.g. `elevation-openapi`. */
   id: string;
-  /** `info.title` of the spec. */
   title: string;
   /** The redocusaurus route without baseUrl, e.g. `/docs/MapColonies/dem/services/elevation/api`. */
   path: string;
   /** Static path of the spec file without baseUrl, e.g. `/openapi/dem/elevation-openapi.yaml`. */
   specFile: string;
-  /** The full parsed OpenAPI document. */
+  /** The spec as redocusaurus bundled it: external `$ref`s are resolved, so it can differ from the file at `specFile`. */
   spec: Record<string, unknown>;
 }
