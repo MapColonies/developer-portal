@@ -59,6 +59,64 @@ function linkMarkers(paragraph: string, byId: Map<number, Source>): string {
   });
 }
 
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const QUOTE = /^ {0,3}> ?/;
+const HEADING = /^ {0,3}#{1,6}(\s|$)/;
+// lines that open a block of their own even without a blank line before them: a heading, a list item or a table row
+const BLOCK_START = /^(?: {0,3}#{1,6}(?:\s|$)|\s*(?:[-+*]|\d{1,9}[.)])(?:\s|$)|\s*\|)/;
+
+function linkBlocks(markdown: string, byId: Map<number, Source>): string {
+  const out: string[] = [];
+  let paragraph: string[] = [];
+  let quote: string[] = [];
+  const flush = (): void => {
+    if (paragraph.length > 0) {
+      out.push(linkMarkers(paragraph.join('\n'), byId));
+      paragraph = [];
+    }
+    if (quote.length > 0) {
+      // a quote holds Markdown of its own, so link it as a document and put each line's `>` back
+      const prefixes = quote.map((line) => QUOTE.exec(line)?.[0] ?? '');
+      const inner = linkBlocks(quote.map((line, i) => line.slice(prefixes[i].length)).join('\n'), byId);
+      out.push(...inner.split('\n').map((line, i) => prefixes[i] + line));
+      quote = [];
+    }
+  };
+  let fence: string | null = null;
+  for (const line of markdown.split('\n')) {
+    const fenceMatch = FENCE.exec(line);
+    if (fence !== null) {
+      // a closing fence uses the same character and is at least as long as the opening one
+      if (fenceMatch && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length) {
+        fence = null;
+      }
+      out.push(line);
+    } else if (QUOTE.test(line)) {
+      if (quote.length === 0) {
+        flush();
+      }
+      quote.push(line);
+    } else if (fenceMatch) {
+      flush();
+      fence = fenceMatch[1];
+      out.push(line);
+    } else if (line.trim() === '') {
+      flush();
+      out.push(line);
+    } else {
+      if (quote.length > 0 || BLOCK_START.test(line)) {
+        flush();
+      }
+      paragraph.push(line);
+      if (HEADING.test(line)) {
+        flush();
+      }
+    }
+  }
+  flush();
+  return out.join('\n');
+}
+
 /**
  * Turns the answer's `[n]` markers into Markdown links to the cited Source. Markers that match no source,
  * and anything inside fenced or inline code, are left untouched. Pure string-to-string, so it also works on
@@ -68,35 +126,5 @@ export function linkCitationMarkers(markdown: string, sources: readonly Source[]
   if (sources.length === 0) {
     return markdown;
   }
-  const byId = new Map(sources.map((source) => [source.id, source]));
-  const out: string[] = [];
-  let paragraph: string[] = [];
-  const flush = (): void => {
-    if (paragraph.length > 0) {
-      out.push(linkMarkers(paragraph.join('\n'), byId));
-      paragraph = [];
-    }
-  };
-  let fence: string | null = null;
-  for (const line of markdown.split('\n')) {
-    const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-    if (fence !== null) {
-      // a closing fence uses the same character and is at least as long as the opening one
-      if (fenceMatch && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length) {
-        fence = null;
-      }
-      out.push(line);
-    } else if (fenceMatch) {
-      flush();
-      fence = fenceMatch[1];
-      out.push(line);
-    } else if (line.trim() === '') {
-      flush();
-      out.push(line);
-    } else {
-      paragraph.push(line);
-    }
-  }
-  flush();
-  return out.join('\n');
+  return linkBlocks(markdown, new Map(sources.map((source) => [source.id, source])));
 }

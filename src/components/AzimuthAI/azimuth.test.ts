@@ -251,6 +251,31 @@ describe('linkCitationMarkers', () => {
     assert.equal(linkCitationMarkers('Use `` a ` b `` and [1].', sources), `Use \`\` a \` b \`\` and ${one}.`);
   });
 
+  it('does not pair a backtick or bracket across list items, headings, table rows or quotes', () => {
+    const one = `[\\[1\\]](<${SOURCE.url}>)`;
+    const list = '- press ` to open\n- run `see [1]` now';
+    assert.equal(linkCitationMarkers(list, sources), list);
+    const ordered = '1. press ` to open\n2. run `see [1]` now';
+    assert.equal(linkCitationMarkers(ordered, sources), ordered);
+    assert.equal(linkCitationMarkers('# Guide [\nsee [1] then](x)', sources), `# Guide [\nsee ${one} then](x)`);
+    const table = '| a ` b |\n| `see [1]` |';
+    assert.equal(linkCitationMarkers(table, sources), table);
+    assert.equal(linkCitationMarkers('press ` to open\n> run `see [1]` now', sources), 'press ` to open\n> run `see [1]` now');
+  });
+
+  it('links a quote as Markdown of its own, so a label or code span wrapped across quoted lines stays whole', () => {
+    const one = `[\\[1\\]](<${SOURCE.url}>)`;
+    const wrapped = '> Read [the long\n> guide [1]](https://docs.example/b).';
+    assert.equal(linkCitationMarkers(wrapped, sources), wrapped);
+    assert.equal(linkCitationMarkers('> - press ` to open\n> - run `see [1]` now', sources), '> - press ` to open\n> - run `see [1]` now');
+    assert.equal(linkCitationMarkers('> quoted [1]\n\nafter [1]', sources), `> quoted ${one}\n\nafter ${one}`);
+  });
+
+  it('keeps a label wrapped inside one list item whole', () => {
+    const text = '- Read [the long\n  guide [1]](https://docs.example/b).\n- next';
+    assert.equal(linkCitationMarkers(text, sources), text);
+  });
+
   it('still links a marker after a link or after an unclosed bracket', () => {
     const one = `[\\[1\\]](<${SOURCE.url}>)`;
     assert.equal(linkCitationMarkers('Read [the guide](https://docs.example/b) [1].', sources), `Read [the guide](https://docs.example/b) ${one}.`);
