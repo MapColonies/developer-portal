@@ -321,6 +321,20 @@ describe('question length limit', () => {
     assert.equal(resolveMaxQuestionChars('6000'), 6000);
   });
 
+  it('warns about a configured value that is not a positive whole number, but not about an unset one', () => {
+    const warnings: string[] = [];
+    const warn = (message: string): number => warnings.push(message);
+    assert.equal(resolveMaxQuestionChars('6,000', warn), 4000);
+    assert.equal(resolveMaxQuestionChars('4k', warn), 4000);
+    assert.equal(resolveMaxQuestionChars('0', warn), 4000);
+    assert.equal(warnings.length, 3);
+    assert.match(warnings[0], /AZIMUTH_MAX_QUESTION_CHARS="6,000".*4000/);
+    assert.equal(resolveMaxQuestionChars(undefined, warn), 4000);
+    assert.equal(resolveMaxQuestionChars(' ', warn), 4000);
+    assert.equal(resolveMaxQuestionChars('6000', warn), 6000);
+    assert.equal(warnings.length, 3);
+  });
+
   it('says nothing for a short question', () => {
     assert.deepEqual(questionLength('How do I query heights?', 4000), { over: false });
     assert.deepEqual(questionLength('x'.repeat(3199), 4000), { over: false });

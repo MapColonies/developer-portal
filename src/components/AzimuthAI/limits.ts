@@ -12,9 +12,19 @@ export interface QuestionLength {
   message?: string;
 }
 
-export function resolveMaxQuestionChars(configured: unknown): number {
-  const value = typeof configured === 'string' && configured.trim() !== '' ? Number(configured) : configured;
-  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : DEFAULT_MAX_QUESTION_CHARS;
+export function resolveMaxQuestionChars(configured: unknown, warn?: (message: string) => void): number {
+  const unset = configured === undefined || (typeof configured === 'string' && configured.trim() === '');
+  const value = typeof configured === 'string' && !unset ? Number(configured) : configured;
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
+    return value;
+  }
+  if (!unset) {
+    warn?.(
+      `AZIMUTH_MAX_QUESTION_CHARS="${String(configured)}" is not a positive whole number; ` +
+        `the widget uses the default ${DEFAULT_MAX_QUESTION_CHARS}.`,
+    );
+  }
+  return DEFAULT_MAX_QUESTION_CHARS;
 }
 
 const format = (n: number): string => n.toLocaleString('en-US');
