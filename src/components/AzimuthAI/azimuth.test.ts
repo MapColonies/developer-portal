@@ -6,6 +6,7 @@ import { chatUrl, ChatRequestError, streamChat } from './api';
 import { linkCitationMarkers } from './citations';
 import { ask, conversationReducer, NEW_CONVERSATION, type AssistantMessage, type Conversation, type ConversationAction } from './conversation';
 import { errorFromHttp, errorFromStreamEvent, formatWait, outcomeNote, parseRetryAfter } from './errors';
+import { DEFAULT_MAX_QUESTION_CHARS, questionLength, resolveMaxQuestionChars } from './limits';
 import { buildAllowedOrigins, isSiteRelative, resolveLink, type LinkContext } from './links';
 import { createLocation, createPath } from 'history';
 import { parseChatEvent } from './sse';
@@ -304,6 +305,38 @@ describe('error messages', () => {
     for (const outcome of ['not_covered', 'refused', 'handoff'] as const) {
       assert.ok(outcomeNote(outcome));
     }
+  });
+});
+
+describe('question length limit', () => {
+  it("defaults to the engine's default limit and takes a positive whole number from config", () => {
+    assert.equal(DEFAULT_MAX_QUESTION_CHARS, 4000);
+    assert.equal(resolveMaxQuestionChars(undefined), 4000);
+    assert.equal(resolveMaxQuestionChars(''), 4000);
+    assert.equal(resolveMaxQuestionChars('abc'), 4000);
+    assert.equal(resolveMaxQuestionChars(0), 4000);
+    assert.equal(resolveMaxQuestionChars(-5), 4000);
+    assert.equal(resolveMaxQuestionChars(2.5), 4000);
+    assert.equal(resolveMaxQuestionChars(6000), 6000);
+    assert.equal(resolveMaxQuestionChars('6000'), 6000);
+  });
+
+  it('says nothing for a short question', () => {
+    assert.deepEqual(questionLength('How do I query heights?', 4000), { over: false });
+    assert.deepEqual(questionLength('x'.repeat(3199), 4000), { over: false });
+  });
+
+  it('shows the count near the limit, measured like the engine on the trimmed question', () => {
+    assert.deepEqual(questionLength('x'.repeat(3200), 4000), { over: false, counter: '3,200 / 4,000' });
+    assert.deepEqual(questionLength(`  ${'x'.repeat(4000)}\n\n`, 4000), { over: false, counter: '4,000 / 4,000' });
+  });
+
+  it('stops a question over the limit with a friendly message', () => {
+    const result = questionLength('x'.repeat(20000), 4000);
+    assert.equal(result.over, true);
+    assert.equal(result.counter, '20,000 / 4,000');
+    assert.match(result.message ?? '', /too long.*4,000 characters.*shorten/);
+    assert.equal(questionLength('x'.repeat(4001), 4000).over, true);
   });
 });
 

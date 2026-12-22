@@ -78,6 +78,7 @@ The portal can show a "MapColonies AzimuthAI" chat widget (launcher button plus 
 |---|---|
 | `AZIMUTH_ENABLED` | `true` turns the widget on. Anything else, or unset, means the widget is not rendered (its code is still part of the bundle). |
 | `AZIMUTH_ENDPOINT` | Base URL of the AzimuthAI engine, e.g. `https://azimuth.example`; the widget POSTs to `${AZIMUTH_ENDPOINT}/v1/chat` (SSE). The widget also stays off when this is empty. The engine must expose `Retry-After` to the portal's origin (`Access-Control-Expose-Headers`), or the busy and daily-limit messages cannot say how long to wait. |
+| `AZIMUTH_MAX_QUESTION_CHARS` | Optional. The longest question the widget sends, in characters; default `4000`, the engine's default `maxQuestionChars`. Set it to match when the engine's limit changes. A longer question is stopped in the widget with a message. |
 
 Only the GitHub Pages deploy (`.github/workflows/deploy.yaml`, currently `AZIMUTH_ENABLED: 'false'`) may enable it. PR previews and the Dockerfile/Helm copy never set it, so it stays off there.
 

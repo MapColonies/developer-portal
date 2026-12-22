@@ -37,6 +37,7 @@ const config: Config = {
     azimuth: {
       enabled: process.env.AZIMUTH_ENABLED === 'true',
       endpoint: process.env.AZIMUTH_ENDPOINT ?? '',
+      maxQuestionChars: process.env.AZIMUTH_MAX_QUESTION_CHARS,
     },
   },
   presets: [
