@@ -65,7 +65,7 @@ Known gaps: content that only exists in the browser is not in the server-rendere
 
 The build fails when known content that the lunr index drops is missing from the corpus, so a Docusaurus or theme markup change cannot publish an incomplete file. The strings are listed in `REQUIRED_CONTENT` in `plugins/azimuth-corpus/index.ts`; update them when the docs they quote change.
 
-Run the plugin's and the widget's unit tests with `npm test`.
+Run the plugin's and the widget's unit tests with `npm test`. The widget's React components are rendered statically with `react-dom/server`; `test-support/` stubs the Docusaurus-only imports and CSS for them.
 
 ### AzimuthAI chat widget
 

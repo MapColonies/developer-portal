@@ -83,7 +83,7 @@ function Citations({ message, siteUrl, baseUrl }: { message: AssistantMessage; s
   );
 }
 
-function AssistantBubble({ message, siteUrl, baseUrl }: { message: AssistantMessage; siteUrl: string; baseUrl: string }): JSX.Element {
+export function AssistantBubble({ message, siteUrl, baseUrl }: { message: AssistantMessage; siteUrl: string; baseUrl: string }): JSX.Element {
   const note = message.status === 'done' && message.outcome ? outcomeNote(message.outcome) : undefined;
   return (
     <div className={styles.assistant}>

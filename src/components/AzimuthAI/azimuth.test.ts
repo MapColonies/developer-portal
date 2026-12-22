@@ -1,5 +1,5 @@
 // Run with `npm test`. Covers the widget's pure logic: chat event parsing, link allow-list, citation markers, error mapping,
-// conversation state, and the fetch/stream plumbing (with a fake fetch). The React components are checked in a browser.
+// conversation state, and the fetch/stream plumbing (with a fake fetch). The React components are in components.test.ts.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { chatUrl, ChatRequestError, streamChat } from './api';
