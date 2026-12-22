@@ -21,7 +21,7 @@ export type CustomFields = {
     },
     azimuth: {
         enabled: boolean,
-        // base URL of the AzimuthAI engine, without a trailing path (e.g. https://host)
+        // base URL of the AzimuthAI engine, without a trailing path
         endpoint: string,
     },
 };
