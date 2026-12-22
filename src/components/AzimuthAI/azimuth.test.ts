@@ -4,8 +4,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { chatUrl, ChatRequestError, streamChat } from './api';
 import { linkCitationMarkers } from './citations';
-import { ask, conversationReducer, NEW_CONVERSATION, type AssistantMessage, type Conversation, type ConversationAction } from './conversation';
-import { detectDirection, detectMessageDirection, proseOf } from './direction';
+import {
+  ask,
+  conversationReducer,
+  NEW_CONVERSATION,
+  type AssistantMessage,
+  type ChatMessage,
+  type Conversation,
+  type ConversationAction,
+} from './conversation';
+import { chatDirections, detectDirection, detectMessageDirection, proseOf, type TextDirection } from './direction';
 import { errorFromHttp, errorFromStreamEvent, formatWait, noteForMessage, outcomeNote, parseRetryAfter } from './errors';
 import { DEFAULT_MAX_QUESTION_CHARS, questionLength, resolveMaxQuestionChars } from './limits';
 import { isSuggestedRequestLabel } from './suggested';
@@ -517,6 +525,123 @@ describe('detectMessageDirection', () => {
   it('does not flip a streaming answer when the Suggested request label arrives', () => {
     assert.equal(detectMessageDirection(`WMTS לא מחזיר תמונות\n\n${label}`), 'rtl');
     assert.equal(detectMessageDirection(`WMTS לא מחזיר תמונות\n\n${label}\n\n\`\`\`text\nhttps://exa`), 'rtl');
+  });
+});
+
+describe('answers that open with a list or a table', () => {
+  const hebrewAfterList = '- WMTS endpoint\n- WMS GetMap\n- XYZ tiles\n\nאלה השירותים הנתמכים';
+
+  it('weighs the prose after an English list or table, not the list items or cells', () => {
+    assert.equal(detectMessageDirection(hebrewAfterList), 'rtl');
+    assert.equal(detectMessageDirection('1. WMTS endpoint\n2) WMS GetMap\n\nאלה השירותים הנתמכים'), 'rtl');
+    assert.equal(detectMessageDirection('* WMTS endpoint\n  returns map tiles\n\nאלה השירותים הנתמכים'), 'rtl');
+    assert.equal(detectMessageDirection('| Service | Use |\n|---|---|\n| WMTS | map tiles |\n\nאלה השירותים הנתמכים'), 'rtl');
+  });
+
+  it('stays ltr for an English answer around a Hebrew list', () => {
+    assert.equal(detectMessageDirection('- שירות אריחים\n- שירות מפות\n\nThese are the supported services'), 'ltr');
+  });
+
+  it('weighs the list itself when the answer is only a list', () => {
+    assert.equal(detectMessageDirection('- WMTS endpoint\n- WMS GetMap'), 'ltr');
+    assert.equal(detectMessageDirection('- שירות אריחים\n- WMS שירות מפות'), 'rtl');
+  });
+
+  it('keeps Hebrew text that opens with an English identifier rtl', () => {
+    assert.equal(detectMessageDirection('WMTS לא מחזיר תמונות'), 'rtl');
+    assert.equal(detectMessageDirection('- WMTS\n\nWMTS לא מחזיר תמונות'), 'rtl');
+  });
+});
+
+/** the text after each word, the way a streamed answer or a typed question grows */
+const wordByWord = (text: string): string[] => {
+  const prefixes: string[] = [];
+  const word = /\S+/g;
+  for (let match = word.exec(text); match; match = word.exec(text)) {
+    prefixes.push(text.slice(0, match.index + match[0].length));
+  }
+  return prefixes;
+};
+
+describe('direction while text arrives', () => {
+  const hebrew = 'WMTS הוא שירות אריחים סטנדרטי שמחזיר תמונות';
+  const directions = (prefixes: string[], fallback: TextDirection | undefined, partial: boolean): TextDirection[] =>
+    prefixes.map((text) => detectMessageDirection(text, { fallback, partial }));
+
+  it('keeps a Hebrew answer to a Hebrew question rtl from the first word, also when it opens with English', () => {
+    const steps = wordByWord(hebrew);
+    assert.deepEqual(directions(steps, 'rtl', true), steps.map(() => 'rtl'));
+    assert.equal(detectMessageDirection(hebrew, { fallback: 'rtl' }), 'rtl');
+  });
+
+  it('keeps an English answer to an English question ltr from the first word', () => {
+    const steps = wordByWord('Use the get_layer_list endpoint, it returns every layer');
+    assert.deepEqual(directions(steps, 'ltr', true), steps.map(() => 'ltr'));
+  });
+
+  it('keeps a Hebrew answer rtl while an English list at its start streams in', () => {
+    const steps = wordByWord('- WMTS endpoint\n- WMS GetMap\n- XYZ tiles\n\nאלה השירותים הנתמכים');
+    assert.deepEqual(directions(steps, 'rtl', true), steps.map(() => 'rtl'));
+  });
+
+  it('keeps a streaming Hebrew answer rtl once Hebrew appears, even while English words lead', () => {
+    const steps = wordByWord('Elevation API v2 מחזיר גובה לכל נקודה');
+    assert.deepEqual(directions(steps, 'rtl', true), steps.map(() => 'rtl'));
+  });
+
+  it('turns ltr once an answer to a Hebrew question is clearly English', () => {
+    assert.equal(detectMessageDirection('Use the get_layer_list endpoint', { fallback: 'rtl', partial: true }), 'ltr');
+    assert.equal(detectMessageDirection('Use the get_layer_list endpoint, see שירות', { fallback: 'rtl' }), 'ltr');
+  });
+
+  it('decides as before when there is no question to fall back on', () => {
+    assert.equal(detectMessageDirection('Hello שלום'), 'ltr');
+    assert.equal(detectMessageDirection('WMTS'), 'ltr');
+  });
+});
+
+describe('chatDirections', () => {
+  const question = (id: string, text: string): ChatMessage => ({ id, role: 'user', text });
+  const answer = (id: string, text: string, status: AssistantMessage['status'] = 'done'): ChatMessage => ({
+    id,
+    role: 'assistant',
+    text,
+    status,
+    sources: [],
+    citations: [],
+  });
+
+  it('gives the question, the answer (and so its Sources) and the question box their directions', () => {
+    const directions = chatDirections([question('q1', 'מה זה WMTS?'), answer('a1', 'WMTS הוא שירות אריחים סטנדרטי')], 'ואיך מקבלים טוקן?');
+    assert.equal(directions.messages.get('q1'), 'rtl');
+    assert.equal(directions.messages.get('a1'), 'rtl');
+    assert.equal(directions.draft, 'rtl');
+  });
+
+  it('keeps a streaming answer in its question direction from the first word', () => {
+    for (const text of wordByWord('WMTS הוא שירות אריחים סטנדרטי שמחזיר תמונות')) {
+      const directions = chatDirections([question('q1', 'מה זה WMTS?'), answer('a1', text, 'streaming')], '');
+      assert.equal(directions.messages.get('a1'), 'rtl', text);
+    }
+    const english = chatDirections([question('q1', 'What is WMTS?'), answer('a1', 'WMTS', 'streaming')], '');
+    assert.equal(english.messages.get('a1'), 'ltr');
+  });
+
+  it('keeps the question box in the last question direction while a question is typed, and matches the sent bubble', () => {
+    const before = [question('q1', 'מה זה WMTS?'), answer('a1', 'WMTS הוא שירות אריחים')];
+    for (const draft of wordByWord('WMTS GetCapabilities מחזיר את רשימת השכבות')) {
+      const directions = chatDirections(before, draft);
+      assert.equal(directions.draft, 'rtl', draft);
+      assert.equal(chatDirections([...before, question('q2', draft)], '').messages.get('q2'), directions.draft, draft);
+    }
+  });
+
+  it('is ltr for an English conversation and an empty question box', () => {
+    const directions = chatDirections([question('q1', 'What is WMTS?'), answer('a1', 'A tile service.')], '');
+    assert.equal(directions.messages.get('q1'), 'ltr');
+    assert.equal(directions.messages.get('a1'), 'ltr');
+    assert.equal(directions.draft, 'ltr');
+    assert.equal(chatDirections([], '').draft, 'ltr');
   });
 });
 

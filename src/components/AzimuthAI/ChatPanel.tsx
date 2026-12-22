@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState, type FormEvent, type K
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import { useColorMode } from '@docusaurus/theme-common';
 import { ColorModeProvider } from '@docusaurus/theme-common/internal';
-import { detectMessageDirection } from './direction';
+import { chatDirections, type TextDirection } from './direction';
 import { noteForMessage } from './errors';
 import { questionLength, resolveMaxQuestionChars } from './limits';
 import { resolveLink, buildAllowedOrigins } from './links';
@@ -58,7 +58,14 @@ function statusAnnouncement(message: AssistantMessage | undefined): string {
   }
 }
 
-function Citations({ message, siteUrl, baseUrl }: { message: AssistantMessage; siteUrl: string; baseUrl: string }): JSX.Element | null {
+interface BubbleProps {
+  message: AssistantMessage;
+  dir: TextDirection;
+  siteUrl: string;
+  baseUrl: string;
+}
+
+function Citations({ message, dir, siteUrl, baseUrl }: BubbleProps): JSX.Element | null {
   if (message.status !== 'done' || message.citations.length === 0) {
     return null;
   }
@@ -68,16 +75,21 @@ function Citations({ message, siteUrl, baseUrl }: { message: AssistantMessage; s
     baseUrl,
   };
   return (
-    <section className={styles.citations} aria-label="Sources">
+    <section className={styles.citations} aria-label="Sources" dir={dir}>
       <h3 className={styles.citationsTitle}>Sources</h3>
       <ol className={styles.citationList}>
         {message.citations.map((source) => {
           const link = resolveLink(source.url, context);
           return (
-            <li key={source.id} dir="auto">
+            <li key={source.id}>
               <span className={styles.citationId}>{`[${source.id}] `}</span>
-              {link ? <SiteLink link={link}>{source.title}</SiteLink> : <span>{source.title}</span>}
-              {source.section ? <span className={styles.citationSection}>{` · ${source.section}`}</span> : null}
+              <span dir="auto">{link ? <SiteLink link={link}>{source.title}</SiteLink> : source.title}</span>
+              {source.section ? (
+                <span className={styles.citationSection}>
+                  {' · '}
+                  <span dir="auto">{source.section}</span>
+                </span>
+              ) : null}
             </li>
           );
         })}
@@ -86,7 +98,7 @@ function Citations({ message, siteUrl, baseUrl }: { message: AssistantMessage; s
   );
 }
 
-export function AssistantBubble({ message, siteUrl, baseUrl }: { message: AssistantMessage; siteUrl: string; baseUrl: string }): JSX.Element {
+export function AssistantBubble({ message, dir, siteUrl, baseUrl }: BubbleProps): JSX.Element {
   const note = message.status === 'done' ? noteForMessage(message.outcome, message.text) : undefined;
   return (
     <div className={styles.assistant}>
@@ -96,7 +108,7 @@ export function AssistantBubble({ message, siteUrl, baseUrl }: { message: Assist
         </p>
       ) : null}
       {message.text !== '' ? (
-        <div dir={detectMessageDirection(message.text)} className={styles.markdown}>
+        <div dir={dir} className={styles.markdown}>
           <Markdown text={message.text} sources={message.sources} siteUrl={siteUrl} baseUrl={baseUrl} />
         </div>
       ) : null}
@@ -107,7 +119,7 @@ export function AssistantBubble({ message, siteUrl, baseUrl }: { message: Assist
           {message.error.message}
         </p>
       ) : null}
-      <Citations message={message} siteUrl={siteUrl} baseUrl={baseUrl} />
+      <Citations message={message} dir={dir} siteUrl={siteUrl} baseUrl={baseUrl} />
     </div>
   );
 }
@@ -165,6 +177,7 @@ function Panel({ endpoint, open, onClose }: ChatPanelProps): JSX.Element {
   };
 
   const lastAssistant = [...messages].reverse().find((m): m is AssistantMessage => m.role === 'assistant');
+  const directions = chatDirections(messages, draft);
 
   return (
     <>
@@ -196,11 +209,17 @@ function Panel({ endpoint, open, onClose }: ChatPanelProps): JSX.Element {
         ) : null}
         {messages.map((message) =>
           message.role === 'user' ? (
-            <div key={message.id} className={styles.user} dir={detectMessageDirection(message.text)}>
+            <div key={message.id} className={styles.user} dir={directions.messages.get(message.id)}>
               {message.text}
             </div>
           ) : (
-            <AssistantBubble key={message.id} message={message} siteUrl={siteConfig.url} baseUrl={siteConfig.baseUrl} />
+            <AssistantBubble
+              key={message.id}
+              message={message}
+              dir={directions.messages.get(message.id) ?? 'ltr'}
+              siteUrl={siteConfig.url}
+              baseUrl={siteConfig.baseUrl}
+            />
           )
         )}
       </div>
@@ -228,7 +247,7 @@ function Panel({ endpoint, open, onClose }: ChatPanelProps): JSX.Element {
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
           rows={2}
-          dir={detectMessageDirection(draft)}
+          dir={directions.draft}
           placeholder="Ask a question…"
           aria-label="Your question"
           aria-describedby={limit.counter ? LIMIT_ID : undefined}
