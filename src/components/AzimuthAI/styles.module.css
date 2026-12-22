@@ -315,6 +315,21 @@
   color: var(--ifm-color-emphasis-700);
 }
 
+.limit {
+  margin: 0.5rem 0.75rem 0;
+  font-size: 0.8125rem;
+}
+
+/* over the limit the paragraph is also .error, which keeps its own text colour */
+.limit:not(.error) {
+  color: var(--ifm-color-emphasis-700);
+}
+
+.limitCount {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .composer {
   display: flex;
   align-items: flex-end;

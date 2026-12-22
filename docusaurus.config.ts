@@ -3,6 +3,7 @@ import type { Config, ReportingSeverity } from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import type { PresetEntry } from 'redocusaurus';
 import azimuthCorpus from './plugins/azimuth-corpus';
+import { resolveMaxQuestionChars } from './src/components/AzimuthAI/limits';
 
 const config: Config = {
   title: 'MapColonies Developer Portal',
@@ -37,6 +38,7 @@ const config: Config = {
     azimuth: {
       enabled: process.env.AZIMUTH_ENABLED === 'true',
       endpoint: process.env.AZIMUTH_ENDPOINT ?? '',
+      maxQuestionChars: resolveMaxQuestionChars(process.env.AZIMUTH_MAX_QUESTION_CHARS, console.warn),
     },
   },
   presets: [

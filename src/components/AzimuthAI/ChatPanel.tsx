@@ -3,6 +3,7 @@ import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import { useColorMode } from '@docusaurus/theme-common';
 import { ColorModeProvider } from '@docusaurus/theme-common/internal';
 import { outcomeNote } from './errors';
+import { questionLength, resolveMaxQuestionChars } from './limits';
 import { resolveLink, buildAllowedOrigins } from './links';
 import Markdown from './Markdown';
 import SiteLink from './SiteLink';
@@ -11,6 +12,7 @@ import { useAzimuthChat } from './useAzimuthChat';
 import styles from './styles.module.css';
 
 export const PANEL_TITLE = 'MapColonies AzimuthAI';
+const LIMIT_ID = 'azimuth-ai-question-limit';
 
 interface ChatPanelProps {
   endpoint: string;
@@ -113,6 +115,8 @@ function Panel({ endpoint, open, onClose }: ChatPanelProps): JSX.Element {
   const { siteConfig } = useDocusaurusContext();
   const { messages, busy, send, stop, reset } = useAzimuthChat(endpoint);
   const [draft, setDraft] = useState('');
+  const azimuthConfig = siteConfig.customFields?.azimuth as { maxQuestionChars?: unknown } | undefined;
+  const limit = questionLength(draft, resolveMaxQuestionChars(azimuthConfig?.maxQuestionChars));
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const pinnedToBottom = useRef(true);
@@ -142,14 +146,14 @@ function Panel({ endpoint, open, onClose }: ChatPanelProps): JSX.Element {
   const submit = useCallback(
     (event?: FormEvent) => {
       event?.preventDefault();
-      if (busy || draft.trim() === '') {
+      if (busy || draft.trim() === '' || limit.over) {
         return;
       }
       pinnedToBottom.current = true;
       send(draft);
       setDraft('');
     },
-    [busy, draft, send]
+    [busy, draft, limit.over, send]
   );
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -203,6 +207,17 @@ function Panel({ endpoint, open, onClose }: ChatPanelProps): JSX.Element {
       <div className={styles.srOnly} role="status" aria-live="polite">
         {statusAnnouncement(lastAssistant)}
       </div>
+      {/* always mounted, so the message is announced when it appears */}
+      <div className={styles.srOnly} aria-live="polite">
+        {limit.message ?? ''}
+      </div>
+
+      {limit.counter ? (
+        <p id={LIMIT_ID} className={limit.over ? `${styles.error} ${styles.limit}` : styles.limit}>
+          {limit.message ? `${limit.message} ` : null}
+          <span className={styles.limitCount}>{limit.counter}</span>
+        </p>
+      ) : null}
 
       <form className={styles.composer} onSubmit={submit}>
         <textarea
@@ -215,13 +230,15 @@ function Panel({ endpoint, open, onClose }: ChatPanelProps): JSX.Element {
           dir="auto"
           placeholder="Ask a question…"
           aria-label="Your question"
+          aria-describedby={limit.counter ? LIMIT_ID : undefined}
+          aria-invalid={limit.over || undefined}
         />
         {busy ? (
           <button type="button" className={`${styles.send} ${styles.stop}`} onClick={stop}>
             Stop
           </button>
         ) : (
-          <button type="submit" className={styles.send} disabled={draft.trim() === ''}>
+          <button type="submit" className={styles.send} disabled={draft.trim() === '' || limit.over}>
             Send
           </button>
         )}
