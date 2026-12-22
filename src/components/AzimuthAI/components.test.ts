@@ -77,6 +77,22 @@ describe('Markdown', () => {
     assert.match(html, /<a href="\/docs\/dem#%D7%A9%D7%99%D7%9E%D7%95%D7%A9" [^>]*aria-label="Source 1: Elevation" title="Elevation">\[1\]<\/a>/);
     assert.match(html, /<a href="\/docs\/a%20b" [^>]*aria-label="Source 2: Guide" title="Guide">\[2\]<\/a>/);
   });
+
+  it('keeps inline code left-to-right inside a Hebrew sentence', () => {
+    const html = markdown('הגדירו את `zoomLevel` לערך 12.');
+    assert.equal(html, '<p>הגדירו את <code dir="ltr" class="inlineCode">zoomLevel</code> לערך 12.</p>');
+  });
+
+  it('keeps the bold Suggested request label left-to-right above its request in a Hebrew answer', () => {
+    const html = markdown(
+      'כך מבקשים את הגובה:\n\n**Suggested request (checked against the DEM OpenAPI spec):**\n\n```http\nGET /dem/v1/height\n```'
+    );
+    assert.match(html, /<p>כך מבקשים את הגובה:<\/p>/);
+    assert.match(
+      html,
+      /<p dir="ltr" class="suggestedLabel"><strong>Suggested request \(checked against the DEM OpenAPI spec\):<\/strong><\/p>/
+    );
+  });
 });
 
 describe('SiteLink', () => {
