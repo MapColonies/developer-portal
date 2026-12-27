@@ -3,6 +3,7 @@ id: 3d-profile-v1
 slug: catalog-profile-v1
 description: v1 Profile
 title: Profile v1
+sidebar_class_name: sidebar-deprecated
 tags:
   - 3D
   - catalog
