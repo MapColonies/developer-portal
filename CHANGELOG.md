@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.6.0](https://github.com/MapColonies/developer-portal/compare/v3.5.0...v3.6.0) (2026-12-27)
+
+
+### Features
+
+* **azimuth:** add the AzimuthAI chat widget, off unless enabled (MAPCO-12494) ([#179](https://github.com/MapColonies/developer-portal/issues/179)) ([833f844](https://github.com/MapColonies/developer-portal/commit/833f8447850a1b7b10d357a7f822d213392c35e5))
+* **azimuth:** publish azimuth-corpus.json from the portal build (MAPCO-12491) ([#178](https://github.com/MapColonies/developer-portal/issues/178)) ([1b2e1d1](https://github.com/MapColonies/developer-portal/commit/1b2e1d17b4c789a36d62f34f5765459e19b900ef))
+
 ## [3.5.0](https://github.com/MapColonies/developer-portal/compare/v3.4.2...v3.5.0) (2026-11-18)
 
 
