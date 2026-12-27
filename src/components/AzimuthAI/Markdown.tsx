@@ -65,8 +65,8 @@ export default function Markdown({ text, sources, siteUrl, baseUrl }: MarkdownPr
           </SiteLink>
         );
       },
-      p({ children }) {
-        if (isSuggestedRequestLabel(textOf(children))) {
+      p({ children, node }) {
+        if (isSuggestedRequestLabel(node ? toString(node) : '')) {
           // an English label, and the request below it is code: left-to-right inside a right-to-left message
           return (
             <p dir="ltr" className={styles.suggestedLabel}>
