@@ -6,6 +6,9 @@ on:
     paths:
       - 'docs/**'
       - 'src/**'
+      - 'plugins/**'
+      - 'package.json'
+      - 'package-lock.json'
       - 'static/**'
       - 'blog/**'
       - 'docusaurus.config.ts'
