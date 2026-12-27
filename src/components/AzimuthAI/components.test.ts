@@ -67,7 +67,7 @@ describe('Markdown', () => {
 
   it('turns a [n] marker into a labelled link to the cited source', () => {
     const html = markdown('Query the DEM [1].', [SOURCE]);
-    assert.match(html, /<a href="\/docs\/dem#usage" data-router-link="" class="citationMarker" aria-label="Source 1: Elevation" title="Elevation">\[1\]<\/a>/);
+    assert.match(html, /<a href="\/docs\/dem#usage" data-router-link="" class="citationMarker" dir="ltr" aria-label="Source 1: Elevation" title="Elevation">\[1\]<\/a>/);
   });
 
   it('labels a marker whose source URL has a Hebrew heading anchor or a space', () => {
@@ -76,6 +76,22 @@ describe('Markdown', () => {
     const html = markdown('Query the DEM [1] as the guide says [2].', [hebrew, spaced]);
     assert.match(html, /<a href="\/docs\/dem#%D7%A9%D7%99%D7%9E%D7%95%D7%A9" [^>]*aria-label="Source 1: Elevation" title="Elevation">\[1\]<\/a>/);
     assert.match(html, /<a href="\/docs\/a%20b" [^>]*aria-label="Source 2: Guide" title="Guide">\[2\]<\/a>/);
+  });
+
+  it('keeps inline code left-to-right inside a Hebrew sentence', () => {
+    const html = markdown('הגדירו את `zoomLevel` לערך 12.');
+    assert.equal(html, '<p>הגדירו את <code dir="ltr" class="inlineCode">zoomLevel</code> לערך 12.</p>');
+  });
+
+  it('keeps the bold Suggested request label left-to-right above its request in a Hebrew answer', () => {
+    const html = markdown(
+      'כך מבקשים את הגובה:\n\n**Suggested request (checked against the DEM OpenAPI spec):**\n\n```http\nGET /dem/v1/height\n```'
+    );
+    assert.match(html, /<p>כך מבקשים את הגובה:<\/p>/);
+    assert.match(
+      html,
+      /<p dir="ltr" class="suggestedLabel"><strong>Suggested request \(checked against the DEM OpenAPI spec\):<\/strong><\/p>/
+    );
   });
 });
 
@@ -107,6 +123,7 @@ describe('ChatPanel', () => {
     renderToStaticMarkup(
       h(AssistantBubble, {
         message: { id: 'a1', role: 'assistant', text: '', status: 'waiting', sources: [], citations: [], ...message },
+        dir: 'ltr',
         siteUrl: SITE_URL,
         baseUrl: BASE_URL,
       })
@@ -133,9 +150,9 @@ describe('ChatPanel', () => {
       citations: [SOURCE, { id: 2, title: 'Elsewhere', url: 'https://evil.example/x', kind: 'page' }],
       outcome: 'answered',
     });
-    assert.match(html, /<section class="citations" aria-label="Sources">/);
+    assert.match(html, /<section class="citations" aria-label="Sources" dir="ltr">/);
     assert.match(html, /<a href="\/docs\/dem#usage" data-router-link="">Elevation<\/a>/);
-    assert.match(html, /<span>Elsewhere<\/span>/);
+    assert.match(html, /<span dir="auto">Elsewhere<\/span>/);
     assert.doesNotMatch(html, /evil\.example/);
   });
 
