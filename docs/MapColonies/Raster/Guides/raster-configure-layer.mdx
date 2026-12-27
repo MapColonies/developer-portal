@@ -1,0 +1,149 @@
+---
+id: raster-configure-layer
+slug: raster-configure-layer
+title: Other ways to configure a raster layer
+sidebar_position: 2
+description: Choose the capabilities link, build tile URLs, pick the extent and send the token in a header
+tags:
+  - guide
+  - raster
+  - wmts
+  - cesium
+  - openlayers
+  - leaflet
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+[Getting started](/docs/MapColonies/Raster/Guides/raster-getting-started) shows one way to configure a raster layer: the `WMTS` capabilities link, the tile URL template from `ResourceURL`, the extent from `mc:productBBox` and the token as a query parameter. This page collects the alternatives to each of those choices. Use it when the tutorial's choice doesn't fit your application.
+
+## Choose the capabilities link {#capabilities-link}
+
+Each catalog record has several `mc:links`, one per service, told apart by their `scheme` attribute. Two of them point to the same WMTS GetCapabilities document, in different request styles. Use whichever your map library or HTTP tooling prefers.
+
+```xml title="RESTful style (scheme WMTS)"
+<mc:links scheme="WMTS" name="[LAYER_IDENTIFIER]" description="">
+  [RASTER_SERVING_SERVICE_URL]/wmts/1.0.0/WMTSCapabilities.xml
+</mc:links>
+```
+
+```xml title="KVP style (scheme WMTS_KVP)"
+<mc:links scheme="WMTS_KVP" name="[LAYER_IDENTIFIER]" description="">
+  [RASTER_SERVING_SERVICE_URL]/service?REQUEST=GetCapabilities&amp;SERVICE=WMTS
+</mc:links>
+```
+
+In KVP (key-value pair) style the request is described by query parameters. In RESTful style it's described by the URL path. Both return the same document. When you add the token to the KVP link, append it with `&token=<TOKEN>`, because the URL already has a query string.
+
+:::warning
+Each layer has its own links. When you work with several records, take the links of the record you want, and take the layer identifier from the same link's `name` attribute.
+:::
+
+## Read the layer from GetCapabilities {#read-capabilities}
+
+The GetCapabilities response describes **all** layers the service offers:
+
+<figure>
+    <img src={require("/img/getcapabilities_response.png").default} style={{"display":"block","marginLeft":"auto","marginRight":"auto"}}/>
+</figure>
+
+Find the `<Layer>` whose `<ows:Identifier>` equals the layer identifier, and read:
+
+- the `ows:Identifier` of its `Style`
+- its `Format`
+- the `TileMatrixSet` in its `TileMatrixSetLink` (the tile grid's name)
+- its `ResourceURL` template, if you build tile URLs from it
+
+For the structure of the document and the WMTS standard behind it, see [WMTS](/docs/ogc/protocols/ogc-wmts).
+
+## Build the tile URL {#tile-url}
+
+You can request tiles in two ways.
+
+**From the `ResourceURL` template (recommended).** The `<ResourceURL resourceType="tile">` element under the `<Layer>` gives a ready URL template, for example:
+
+```
+[RASTER_SERVING_SERVICE_URL]/wmts/[LAYER_IDENTIFIER]/{TileMatrixSet}/{TileMatrix}/{TileCol}/{TileRow}.png
+```
+
+Map libraries fill in `{TileMatrixSet}`, `{TileMatrix}` (zoom level), `{TileCol}` and `{TileRow}` for each tile. This is what Getting started uses, and the [Map service](/docs/MapColonies/Raster/services/map-service) page describes each part. Don't replace the placeholders with fixed values.
+
+**From the `WMTS_BASE` link.** The record's `WMTS_BASE` link (`[RASTER_SERVING_SERVICE_URL]/wmts`) is the base of the RESTful tile URLs. Use it when your library builds tile URLs itself from a base URL plus the layer, style, format and `TileMatrixSet` you read from GetCapabilities. KVP `GetTile` requests are described on the [Map service](/docs/MapColonies/Raster/services/map-service#gettile) page.
+
+## Choose the extent {#extent}
+
+The record describes where the layer has data in three ways: `mc:productBBox` and `ows:BoundingBox` (bounding boxes) and `mc:footprint` (the exact polygon). They don't all use the same axis order; see [coordinates and axis order](/docs/MapColonies/Raster/raster-concepts#axis-order).
+
+`mc:productBBox` is the simplest. Use `ows:BoundingBox` if your code already reads OWS bounding boxes, and remember to swap the axes.
+
+Use `mc:footprint` when you need the exact outline, or to compute the bounding box yourself. For example, with `turf` and Cesium:
+
+```xml title="Footprint in the catalog record"
+<mc:footprint>{"type":"Polygon","coordinates":[[[-180,-90],[-180,90],[180,90],[180,-90],[-180,-90]]]}</mc:footprint>
+```
+
+```typescript title="Generate a Cesium rectangle from the footprint"
+import bbox from '@turf/bbox';
+import { Rectangle } from 'cesium';
+
+export const generateLayerRectangle = (footprintText: string): Rectangle => {
+  return Rectangle.fromDegrees(...bbox(JSON.parse(footprintText)));
+};
+```
+
+Whichever you choose, give the map an extent as close as possible to the layer's footprint. The map then doesn't request tiles where the layer has no data.
+
+## Send the token in a header {#token-header}
+
+Our services accept the token either as the `token` query parameter or in the `x-api-key` header (see [Authentication](/docs/MapColonies/authentication)). A header keeps the token out of URLs, and so out of browser history and server logs, but each map library needs extra code to send it on tile requests.
+
+<Tabs groupId="map-library" queryString>
+<TabItem value="cesium" label="Cesium" default>
+
+Cesium's `Resource` sends headers with every request it makes:
+
+```javascript
+import { Resource, WebMapTileServiceImageryProvider } from 'cesium';
+
+const provider = new WebMapTileServiceImageryProvider({
+  url: new Resource({
+    url: '<LAYER_URL_TEMPLATE>',
+    headers: { 'x-api-key': '<TOKEN>' },
+  }),
+  // layer, style, format, tileMatrixSetID, tilingScheme and rectangle as in Getting started
+});
+```
+
+</TabItem>
+<TabItem value="openlayers" label="OpenLayers">
+
+OpenLayers loads tiles through image elements, which can't send headers. Replace the tile load function so tiles are fetched with the header:
+
+```javascript
+import TileState from 'ol/TileState';
+
+// `source` is the WMTS source from Getting started, created without withToken
+source.setTileLoadFunction(async (tile, src) => {
+  try {
+    const response = await fetch(src, { headers: { 'x-api-key': '<TOKEN>' } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const objectUrl = URL.createObjectURL(await response.blob());
+    const image = tile.getImage();
+    image.onload = () => URL.revokeObjectURL(objectUrl);
+    image.src = objectUrl;
+  } catch {
+    tile.setState(TileState.ERROR);
+  }
+});
+```
+
+Fetch the GetCapabilities document with the same header.
+
+</TabItem>
+<TabItem value="leaflet" label="Leaflet">
+
+`L.tileLayer` can't send headers. You need a tile layer that fetches tiles itself; for a React Leaflet example, see [this react-leaflet discussion](https://github.com/PaulLeCam/react-leaflet/issues/852#issuecomment-1495774676). If you don't need a header, keep the `token` query parameter.
+
+</TabItem>
+</Tabs>
